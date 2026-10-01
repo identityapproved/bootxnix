@@ -9,6 +9,15 @@ let
   host = "bootxnix";
   sshPort = 45022;
   rdpPort = 45389;
+
+  # Intercepting-proxy listen ports. Loopback only - they are here rather than
+  # in modules/proxies.nix so the FoxyProxy import file, the shell helpers and
+  # the docs all read one set of numbers. Both tools default to 8080 and would
+  # otherwise collide.
+  proxyPorts = {
+    zap = 8090;
+    mitm = 8082;
+  };
 in
 {
   imports = [
@@ -22,6 +31,7 @@ in
     ../modules/vim.nix
     ../modules/desktop.nix
     ../modules/browsers.nix
+    ../modules/proxies.nix
   ];
 
   # Read by the modules; see modules/*.nix.
@@ -32,10 +42,14 @@ in
     };
     sshPort = lib.mkOption { type = lib.types.port; };
     rdpPort = lib.mkOption { type = lib.types.port; };
+    proxyPorts = lib.mkOption {
+      type = lib.types.attrsOf lib.types.port;
+      description = "Loopback ports the intercepting proxies listen on.";
+    };
   };
 
   config = {
-    bootxnix = { inherit user sshPort rdpPort; };
+    bootxnix = { inherit user sshPort rdpPort proxyPorts; };
 
     networking.hostName = host;
 

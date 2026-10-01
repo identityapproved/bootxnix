@@ -1,0 +1,8 @@
+# GTK2, still used by a few tools in the pentest set (and by ghidra's file
+# dialogs under some JDKs). Adwaita-dark for GTK2 is a real theme directory, not
+# a GTK built-in: it comes from pkgs.gnome-themes-extra (modules/desktop.nix).
+# Without that package GTK2 apps stay light, which is cosmetic only.
+gtk-theme-name="Adwaita-dark"
+gtk-icon-theme-name="Adwaita"
+gtk-font-name="AnonymicePro Nerd Font 10"
+gtk-cursor-theme-name="Adwaita"
