@@ -103,6 +103,11 @@ in
     };
     nix.settings.auto-optimise-store = true;
 
+    # The box is deployed with `nixos-rebuild --flake`, which injects these
+    # into its own nix calls; a bare `nix flake lock`/`nix build` on the box
+    # does not and fails with "experimental Nix feature ... is disabled".
+    nix.settings.experimental-features = [ "nix-command" "flakes" ];
+
     system.stateVersion = "26.05";
   };
 }

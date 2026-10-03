@@ -32,10 +32,27 @@
         "type": "github"
       }
     },
+    "pwn-navi": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1790862555,
+        "narHash": "sha256-aM4OWBQVzJllFht/8NYDOP0Ysqhh85fgdq0ejNPjnr0=",
+        "owner": "identityapproved",
+        "repo": "pwn.navi",
+        "rev": "03b09a16186182d6fba432e0d05ba5c17ccc1c4c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "identityapproved",
+        "repo": "pwn.navi",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "nixpkgs": "nixpkgs",
         "penelope": "penelope",
+        "pwn-navi": "pwn-navi",
         "zen-browser": "zen-browser"
       }
     },
