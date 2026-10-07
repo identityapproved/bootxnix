@@ -2,7 +2,7 @@
 # /etc/bootxnix/zsh/rc.d/*.zsh in filename order. NixOS's programs.zsh.ohMyZsh
 # stands in for lainland's 00-omz.zsh (theme "random", as in nixlabdots), so the
 # rc.d modules here start at 10. No starship.
-{ pkgs, pwn-navi, ... }:
+{ lib, pkgs, pwn-navi, ... }:
 {
   programs.zsh = {
     enable = true;
@@ -12,12 +12,31 @@
     ohMyZsh = {
       enable = true;
       theme = "random";
-      plugins = [ "git" "extract" "history" "sudo" ];
+      # vi-mode is oh-my-zsh's own plugin, so the mode is declared here rather
+      # than inferred: zsh otherwise picks viins only because $EDITOR matches
+      # *vi*, and oh-my-zsh's lib/key-bindings.zsh undoes that with `bindkey -e`
+      # a moment later. The plugin runs after that lib and wins.
+      plugins = [ "git" "extract" "history" "sudo" "vi-mode" ];
     };
 
-    # oh-my-zsh.sh has already run by the time this fires, so the rc.d loop
-    # only adds our own modules on top of it.
-    interactiveShellInit = ''
+    # Read by the vi-mode plugin as it loads, which is inside oh-my-zsh.sh and
+    # therefore before interactiveShellInit below. /etc/zshenv is the one place
+    # early enough. Beam cursor in insert, block in command; inside st that
+    # needs no tmux DCS wrapping.
+    shellInit = ''
+      VI_MODE_SET_CURSOR=true
+    '';
+
+    # mkOrder 1600, not a plain definition: every rc.d module is written as
+    # "oh-my-zsh has already run, now change it", and a plain definition leaves
+    # that to module merge order. It lost - oh-my-zsh.sh ended up sourced after
+    # the loop, its `bindkey -e` relinked main away from the keymap the fzf and
+    # navi binds had just been written into, and both keys read as unbound. 1600
+    # is past oh-my-zsh (1000) and past the syntax-highlighting and
+    # autosuggestion inits NixOS appends with mkAfter (1500), so the rc.d tree
+    # is the last word. The keybinding modules no longer trust this either: they
+    # bind from a precmd hook, into `main` and `viins` by name.
+    interactiveShellInit = lib.mkOrder 1600 ''
       for _f in /etc/bootxnix/zsh/rc.d/*.zsh(N); do
         source "$_f"
       done

@@ -35,11 +35,11 @@
     "pwn-navi": {
       "flake": false,
       "locked": {
-        "lastModified": 1790862555,
-        "narHash": "sha256-aM4OWBQVzJllFht/8NYDOP0Ysqhh85fgdq0ejNPjnr0=",
+        "lastModified": 1791123956,
+        "narHash": "sha256-rtk1bxttlHfug7wYvgxRkhd/hH9+aYraUQPNAQhWYKI=",
         "owner": "identityapproved",
         "repo": "pwn.navi",
-        "rev": "03b09a16186182d6fba432e0d05ba5c17ccc1c4c",
+        "rev": "f0d15c535b2f437b745f453eceab7dcbb9eb5242",
         "type": "github"
       },
       "original": {

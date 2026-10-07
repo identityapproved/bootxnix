@@ -1,26 +1,51 @@
 # fzf key-bindings: CTRL-R history, CTRL-T files, CTRL-O cd.
-# Deferred via zvm_after_init because zsh-vi-mode rebuilds the viins keymap on
-# the first prompt and would clobber fzf's insert-mode CTRL-R.
 #
 # ALT-C is remapped to CTRL-O here: under dwm the mod key is Alt, so Alt+c is
 # grabbed by the window manager and never reaches the shell. CTRL-O (not the
 # CTRL-G this used to use) because navi's widget wants CTRL-G and that is its
 # documented key everywhere; CTRL-O is zsh's accept-line-and-down-history, which
 # nothing here uses. The completion trigger stays fzf's default (**<TAB>).
-_bootxnix_fzf_bindings() {
-  local kb=/etc/profiles/per-user/${USER}/share/fzf/key-bindings.zsh
-  [[ -r $kb ]] || kb=/run/current-system/sw/share/fzf/key-bindings.zsh
+#
+# Two rules keep these binds alive, and both matter:
+#   - bind into `viins`, and into `main` by name. `main` is not a keymap, it is
+#     the link to the one zle is currently reading, so `-M main` always hits the
+#     live one. A bare `bindkey` resolves that link once, at rc.d time: zsh
+#     starts with main -> viins ($EDITOR is vim), oh-my-zsh's
+#     lib/key-bindings.zsh then relinks it, and the bind is left behind in a
+#     keymap the prompt is no longer reading - the key reads as unbound. That is
+#     what broke CTRL-G and the fzf keys.
+#   - bind from a precmd hook, not inline. precmd fires after all of /etc/zshrc
+#     and ~/.zshrc, so nothing sourced later (oh-my-zsh's vi-mode plugin, the
+#     syntax-highlighting/autosuggestion inits NixOS appends) can rebuild a
+#     keymap underneath us.
+# Loading fzf's file and binding the widgets are split so the binds can be
+# re-asserted without re-sourcing anything.
+_bootxnix_fzf_load() {
+  local kb=/run/current-system/sw/share/fzf/key-bindings.zsh
+  [[ -r $kb ]] || kb=/etc/profiles/per-user/${USER:-$(id -un)}/share/fzf/key-bindings.zsh
   [[ -r $kb ]] && source "$kb"
-  # rebind cd widget off ALT-C onto CTRL-O
-  if (( $+widgets[fzf-cd-widget] )); then
-    bindkey '^O' fzf-cd-widget
-  fi
 }
-if typeset -f zvm_after_init >/dev/null 2>&1 || [[ -n ${ZVM_VERSION:-} ]]; then
-  zvm_after_init_commands+=('_bootxnix_fzf_bindings')
-else
-  _bootxnix_fzf_bindings
-fi
+
+_bootxnix_fzf_bind() {
+  local km
+  for km in main viins; do
+    (( $+widgets[fzf-history-widget] )) && bindkey -M $km '^R' fzf-history-widget
+    (( $+widgets[fzf-file-widget] )) && bindkey -M $km '^T' fzf-file-widget
+    # the cd widget, off ALT-C onto CTRL-O
+    (( $+widgets[fzf-cd-widget] )) && bindkey -M $km '^O' fzf-cd-widget
+  done
+}
+
+# Once, at the first prompt. The flag, rather than removing the hook, because
+# precmd_functions is being iterated while this runs.
+_bootxnix_fzf_precmd() {
+  (( ${_bootxnix_fzf_done:-0} )) && return
+  _bootxnix_fzf_done=1
+  _bootxnix_fzf_load
+  _bootxnix_fzf_bind
+}
+autoload -Uz add-zsh-hook
+add-zsh-hook precmd _bootxnix_fzf_precmd
 
 export FZF_DEFAULT_OPTS='--reverse --info=inline'
 export FZF_CTRL_T_OPTS="--preview 'bat --color=always --line-range :100 {}'"
@@ -28,6 +53,5 @@ export FZF_CTRL_T_OPTS="--preview 'bat --color=always --line-range :100 {}'"
 # fzf's name for the widget, not for the key - so this keeps that name.
 export FZF_ALT_C_OPTS="--preview 'ls -1 {}'"
 
-# Cursor shape per vi mode: beam in insert, block in command. zsh-vi-mode's own
-# is left on here (no tmux DCS wrapping needed inside st), so this only sets the
-# FZF alt-c note above; keeping the block minimal.
+# Vi mode itself is oh-my-zsh's vi-mode plugin (modules/shell.nix), including
+# the per-mode cursor shape - nothing to set here.

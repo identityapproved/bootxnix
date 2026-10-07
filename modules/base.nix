@@ -12,7 +12,7 @@
     htop
     jq
     lazygit
-    # cheatsheets; the cheats and the CTRL-O widget are wired up in
+    # cheatsheets; the cheats and the CTRL-G widget are wired up in
     # shell.nix + config/zsh/rc.d/45-navi.zsh. Needs fzf, above.
     navi
     netcat-openbsd

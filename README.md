@@ -21,7 +21,7 @@ modules/
   languages.nix        python/go/node/rust/lua runtimes
   tooling.nix          pentest tools (guarded by `pick`); penelope pinned, no boot-time installers
   ssh.nix              key-only sshd on 45022
-  shell.nix            zsh (oh-my-zsh random theme) + rc.d loader
+  shell.nix            zsh (oh-my-zsh random theme, vi-mode plugin) + rc.d loader
   tmux.nix / vim.nix   /etc configs; vim is a light nvim-like setup, no plugin manager
   desktop.nix          dwm/st/slstatus (Rose Pine), xrdp session, wallpapers, dark GTK/Qt
   browsers.nix         firefox/chromium/brave/tor + zen, startpage homepage, dark + proxy CAs
@@ -38,7 +38,7 @@ secrets/               ssh-keys.nix (gitignored); commit the .example only
 - **the logged-in user, per RDP session:** the generated session command, dwm,
   slstatus, a `feh` wallpaper loop, and whatever is launched from dwm.
 - `/etc/bootxnix/` holds only data (zsh rc.d, wallpapers, startpage, browser
-  themes). Nothing there is on `$PATH`.
+  themes, wordlists). Nothing there is on `$PATH`.
 
 ## Ports
 
@@ -89,6 +89,22 @@ editable; `cheat [query]` runs the same picker as a command. `CTRL-G` is navi's
 own default and the key its docs use, so it keeps it - fzf's cd widget, which sat
 there before, moved to `CTRL-O` in `config/zsh/rc.d/40-keybindings.zsh`.
 
+Both modules bind from a `precmd` hook and name the keymap (`bindkey -M main
+-M viins`). A bare `bindkey` resolves `main` once, at rc.d time, and oh-my-zsh's
+`lib/key-bindings.zsh` relinks it afterwards - the bind survives in a keymap the
+prompt is no longer reading, and the key reads as unbound. That is what had
+`CTRL-G` and the fzf keys doing nothing. Vi mode is oh-my-zsh's `vi-mode`
+plugin, declared in `modules/shell.nix`, not inferred from `$EDITOR`.
+
+Wordlist paths the cheats can rely on: `pkgs.wordlists` is a `symlinkJoin`, so
+its own prefix carries a store hash and any command naming it goes stale on the
+next rebuild of the collection. `modules/tooling.nix` therefore re-points two
+stable paths at it on every activation - `/etc/bootxnix/wordlists` (also
+`$WORDLISTS`) and `~/wordlists`, a symlink to the former. Inside is the
+collection's own layout: `rockyou.txt`, `nmap.lst`, `seclists/`. `~/wordlists`
+is re-made on each activation, so it is a link and not somewhere to keep lists
+of your own.
+
 ## Browser extensions
 
 Firefox and Zen install by AMO slug; Chromium and Brave by CRX id, from
@@ -135,6 +151,14 @@ windows, AWT assumes the WM does, and without `_JAVA_AWT_WM_NONREPARENTING=1`
 ZAP and ghidra come up as blank white rectangles that still react to clicks. It
 is exported both in `environment.sessionVariables` and in the session script,
 because xrdp's sesman does not reliably source the former.
+
+The session script also runs `xset s off s noblank`. X blanks the screen after
+600s on its own and nothing under dwm turns that off, and over RDP a blanked
+xorgxrdp session is easy to mistake for a hung one. There is no `-dpms`:
+xorgxrdp ships no DPMS extension, so the screen saver is the only blanking that
+exists here. It has to be `xset` in the session, not
+`services.xserver.serverFlagsSection` - sesman starts xorgxrdp with its own X
+config, so those server flags never reach this server.
 
 ## dwm keys (mod = Alt)
 

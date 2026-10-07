@@ -6,24 +6,33 @@
 # The widget (pick a cheat, fill its arguments, leave the command on the prompt
 # editable instead of running it) keeps navi's own CTRL-G, which is the key its
 # docs use everywhere. fzf's cd widget used to sit there and moved to CTRL-O in
-# 40-keybindings.zsh; that file loads first, so the eval below is free to take
-# CTRL-G without clobbering it.
+# 40-keybindings.zsh.
 #
-# Deferred like the fzf bindings: zsh-vi-mode rebuilds the viins keymap on the
-# first prompt and would otherwise clobber this.
-_bootxnix_navi_bindings() {
+# Bound by keymap name from a precmd hook, for the reasons spelled out at the
+# top of 40-keybindings.zsh: `navi widget zsh` ends in a bare `bindkey '^g'`,
+# which resolves `main` as it is eval'd - not necessarily the keymap the prompt
+# reads once oh-my-zsh and its vi-mode plugin have had their turn.
+_bootxnix_navi_load() {
   command -v navi >/dev/null 2>&1 || return
-  # Defines _navi_widget and binds it to CTRL-G itself.
+  # Defines _navi_widget (and binds it, in the current keymap only).
   eval "$(navi widget zsh)"
-  # Re-assert it: harmless if the eval already did it, and it keeps the key
-  # correct if a navi release ever changes its default.
-  (( $+widgets[_navi_widget] )) && bindkey '^G' _navi_widget
 }
-if typeset -f zvm_after_init >/dev/null 2>&1 || [[ -n ${ZVM_VERSION:-} ]]; then
-  zvm_after_init_commands+=('_bootxnix_navi_bindings')
-else
-  _bootxnix_navi_bindings
-fi
+
+_bootxnix_navi_bind() {
+  local km
+  for km in main viins; do
+    (( $+widgets[_navi_widget] )) && bindkey -M $km '^G' _navi_widget
+  done
+}
+
+_bootxnix_navi_precmd() {
+  (( ${_bootxnix_navi_done:-0} )) && return
+  _bootxnix_navi_done=1
+  _bootxnix_navi_load
+  _bootxnix_navi_bind
+}
+autoload -Uz add-zsh-hook
+add-zsh-hook precmd _bootxnix_navi_precmd
 
 # Non-widget use: run a cheat straight away, or search by text.
 #   cheat            -> browse everything

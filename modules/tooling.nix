@@ -9,7 +9,7 @@
 #   - No boot-time systemd installers for penelope/pdtm. They fetched from the
 #     network at every boot and hardcoded a home path. penelope is a pinned
 #     package below; pdtm is dropped (its tools are packaged individually).
-{ pkgs, lib, penelope, ... }:
+{ config, pkgs, lib, penelope, ... }:
 let
   pick = set: name: lib.optional (builtins.hasAttr name set) (builtins.getAttr name set);
 
@@ -101,6 +101,10 @@ in
     ++ builtins.concatLists [
       (pick pkgs "metasploit")
       (pick pkgs "exploitdb")
+      # xmllint - searchsploit --nmap parses an nmap -oX file with it and bails
+      # out with an apt install hint if it is missing. First output of libxml2
+      # is "bin", so the plain attribute brings the binaries in.
+      (pick pkgs "libxml2")
       (pick pkgs.python3Packages "pwntools")
       (pick pkgs "ropgadget")
       (pick pkgs "gdb")
@@ -147,4 +151,28 @@ in
       (pick pkgs "wordlists")
       (pick pkgs "payloadsallthethings")
     ];
+
+  # Wordlists at a path worth typing. pkgs.wordlists is a symlinkJoin, so its
+  # own prefix carries a store hash: a cheat, a tool confdir or a saved command
+  # that names it is stale after the next rebuild of that collection. These two
+  # paths are re-pointed at the current store path on every activation instead,
+  # so nothing downstream has to be rewritten:
+  #   /etc/bootxnix/wordlists  - the stable name, data under /etc like the rest
+  #   ~/wordlists              - what the pwn.navi cheats use
+  #   $WORDLISTS               - for a cheat that would rather not hardcode it
+  # Layout inside is the collection's own: rockyou.txt, nmap.lst, seclists/.
+  environment.etc = lib.optionalAttrs (pkgs ? wordlists) {
+    "bootxnix/wordlists".source = "${pkgs.wordlists}/share/wordlists";
+  };
+
+  environment.sessionVariables =
+    lib.optionalAttrs (pkgs ? wordlists) { WORDLISTS = "/etc/bootxnix/wordlists"; };
+
+  # L+ so the link is re-made every activation rather than kept once; the target
+  # is the stable /etc path, so this rule itself never changes. Anything that
+  # was sitting at ~/wordlists is replaced - it is a link, not a place to put
+  # your own lists. Keep those elsewhere and reach them by their own path.
+  systemd.tmpfiles.rules = lib.optionals (pkgs ? wordlists) [
+    "L+ ${config.users.users.${config.bootxnix.user}.home}/wordlists - - - - /etc/bootxnix/wordlists"
+  ];
 }

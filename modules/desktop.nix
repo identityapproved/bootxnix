@@ -30,7 +30,14 @@ let
   # The one script in the repo: xrdp needs a single session command, generated
   # into the store. Runs as the logged-in user.
   session = pkgs.writeShellScript "bootxnix-session" ''
-    export PATH=${lib.makeBinPath [ pkgs.feh slstatus pkgs.coreutils dwm pkgs.setxkbmap ]}:$PATH
+    export PATH=${lib.makeBinPath [ pkgs.feh slstatus pkgs.coreutils dwm pkgs.setxkbmap pkgs.xset ]}:$PATH
+    # X's own screen saver blanks at 600s by default and nothing under dwm turns
+    # it off; over RDP a blanked xorgxrdp session is easy to mistake for a hung
+    # one. There is no monitor behind this X server, so it is pure downside.
+    # No `-dpms`: xorgxrdp ships no DPMS extension (confirmed - xset answers
+    # "server does not have extension for -dpms option"), so the screen saver
+    # is the only blanking there is to disable.
+    xset s off s noblank
     # Keymap: xrdp/xorgxrdp pushes the client's keymap into the session *after*
     # this script starts, clobbering both services.xserver.xkb and a one-shot
     # setxkbmap here (confirmed: slstatus was running but `setxkbmap -query`
