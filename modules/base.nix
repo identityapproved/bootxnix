@@ -2,6 +2,15 @@
 # modules and aliases assume (eza, delta, yazi, xclip, vivid, ...).
 { pkgs, ... }:
 {
+  # LXC mounts /proc/sys read-only, so systemd-sysctl is skipped and the usual
+  # net.ipv4.ping_group_range never applies; grant the capability on the binary.
+  security.wrappers.ping = {
+    owner = "root";
+    group = "root";
+    capabilities = "cap_net_raw+p";
+    source = "${pkgs.iputils}/bin/ping";
+  };
+
   environment.systemPackages = with pkgs; [
     # archived base
     bat
@@ -19,6 +28,7 @@
     openvpn
     ripgrep
     rsync
+    sqlite-interactive          # `sqlite3` CLI (readline); plain pkgs.sqlite is lib-first
     tmux
     tldr
     wget

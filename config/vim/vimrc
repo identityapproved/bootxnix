@@ -73,6 +73,10 @@ nnoremap <silent><F7> :set hlsearch!<CR>
 vnoremap J :m '>+1<CR>gv=gv
 vnoremap K :m '<-2<CR>gv=gv
 vnoremap <leader>p "_dP
+
+" CRLF cleanup: pasting Windows/CRLF text leaves literal ^M in the buffer, which
+" fileformat=unix does not touch. Strip every stray CR on save (cursor/search kept).
+autocmd BufWritePre * let b:_crview = winsaveview() | silent! keeppatterns %s/\r$//e | call winrestview(b:_crview)
 vnoremap <leader>y "+y
 nnoremap <leader>y "+y
 nnoremap <leader>Y gg"+yG

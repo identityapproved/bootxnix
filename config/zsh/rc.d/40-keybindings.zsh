@@ -26,6 +26,12 @@ _bootxnix_fzf_load() {
   [[ -r $kb ]] && source "$kb"
 }
 
+# CTRL-E edits the current command line in $EDITOR (vim). Registered once here;
+# the actual bind rides the same main/viins precmd path as the fzf keys below,
+# so the vi-mode plugin's keymap relink cannot strand it.
+autoload -Uz edit-command-line
+zle -N edit-command-line
+
 _bootxnix_fzf_bind() {
   local km
   for km in main viins; do
@@ -33,6 +39,8 @@ _bootxnix_fzf_bind() {
     (( $+widgets[fzf-file-widget] )) && bindkey -M $km '^T' fzf-file-widget
     # the cd widget, off ALT-C onto CTRL-O
     (( $+widgets[fzf-cd-widget] )) && bindkey -M $km '^O' fzf-cd-widget
+    # CTRL-E -> edit the line in vim (clobbers the default end-of-line)
+    (( $+widgets[edit-command-line] )) && bindkey -M $km '^E' edit-command-line
   done
 }
 

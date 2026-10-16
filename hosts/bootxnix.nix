@@ -77,10 +77,10 @@ in
       enable = true;
       allowedTCPPorts = [ sshPort rdpPort ];
       # HTB/THM reverse shells and payload servers arrive over the VPN tun,
-      # which never crosses the host forward rules. Open the unprivileged
-      # range on tun* only, never on eth0.
-      interfaces."tun0".allowedTCPPortRanges = [ { from = 1024; to = 65535; } ];
-      interfaces."tun0".allowedUDPPortRanges = [ { from = 1024; to = 65535; } ];
+      # which never crosses the host forward rules. Trust the tunnel wholesale
+      # so listeners and staging servers on any port (incl. privileged :80/:445)
+      # are reachable from targets; eth0 stays gated by allowedTCPPorts above.
+      trustedInterfaces = [ "tun0" ];
     };
 
     # The zsh config is system-wide (/etc/bootxnix/zsh, read-only), so the user
