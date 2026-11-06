@@ -1,14 +1,9 @@
 # SSH, hardened. Adapted from ~/github/nixlabdots/modules/ssh.nix: key-only,
 # single user, no forwarding. Port comes from hosts/bootxnix.nix (45022).
 #
-# Configured but NOT running by default, same as g33nto's own sshd: the desktop
-# arrives over RDP, and ssh is started from inside that session when it is
-# actually wanted:
-#
-#   sudo systemctl start sshd     # open it
-#   sudo systemctl stop  sshd     # close it again
-#   systemctl is-active  sshd
-{ config, lib, ... }:
+# Runs at boot: reachable only from the VPS host and, over the tailnet route to
+# 10.77.0.10/32, from tailnet devices the ACLs allow.
+{ config, ... }:
 {
   services.openssh = {
     enable = true;
@@ -44,9 +39,4 @@
       PrintMotd = false;
     };
   };
-
-  # Do not start at boot: nothing listens on the ssh port until it is started
-  # by hand from the RDP session. The host forward rule still permits the port
-  # from the laptop only, so starting it exposes it to that one address.
-  systemd.services.sshd.wantedBy = lib.mkForce [ ];
 }

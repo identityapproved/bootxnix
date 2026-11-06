@@ -187,20 +187,122 @@ config, leaving `Ctrl-G` to navi's widget.
 
 ## Deploy
 
-The host side (Incus, the `incusbr0` bridge and the nftables forward rule) is set
-up separately; see the kioku note `incus_ctf_container.md`. Once the instance
-exists:
+### Host (Arch VPS, no nested virtualization)
+
+ABB's `utilities` task does all of this when Incus is enabled; this is the same
+by hand, for a host ABB does not manage:
 
 ```sh
-cp secrets/ssh-keys.nix.example secrets/ssh-keys.nix   # add the laptop pubkey
-doas incus file push -r ~/github/bootxnix bootxnix/root/
-doas incus exec bootxnix -- nixos-rebuild switch --flake path:/root/bootxnix#bootxnix
-doas incus exec bootxnix -- passwd identityapproved
-doas incus snapshot create bootxnix clean
+sudo pacman -S incus
+echo 'root:1000000:1000000000' | sudo tee -a /etc/subuid /etc/subgid
+sudo systemctl enable --now incus.socket
+sudo usermod -aG incus-admin "$USER"            # re-login
+incus storage create default btrfs source=/var/lib/incus/storage-pools/default   # dir if / is not btrfs
+incus network create incusbr0 ipv4.address=10.77.0.1/24 ipv4.nat=true ipv6.address=none
+incus profile device add default root disk path=/ pool=default
+incus profile device add default eth0 nic network=incusbr0 name=eth0
+sudo firewall-cmd --zone=trusted --change-interface=incusbr0 --permanent
+sudo firewall-cmd --reload
+# only with Docker on the host:
+printf '{\n  "ip-forward-no-drop": true\n}\n' | sudo tee /etc/docker/daemon.json
+sudo systemctl restart docker && sudo iptables -P FORWARD ACCEPT
 ```
 
-`path:` (not a bare git flake) is required so the gitignored
-`secrets/ssh-keys.nix` is seen at build time.
+Symptoms each line prevents:
+
+- No firewalld trusted zone: the container never gets an IPv4 (DHCP and DNS to
+  dnsmasq on the bridge are dropped).
+- No `ip-forward-no-drop`: DNS works but nothing leaves the host, because
+  Docker sets the iptables FORWARD policy to DROP. With it, inbound forwarding
+  from `eth0` is still rejected by firewalld's `public` zone.
+
+ABB also adds the firewalld policy `abb-docker-isolate` (zone `docker` to zone
+`trusted`: DROP), so Docker containers - untrusted tools - cannot reach this
+box on `incusbr0` or tailnet peers. By hand:
+
+```sh
+sudo firewall-cmd --permanent --new-policy=abb-docker-isolate
+sudo firewall-cmd --permanent --policy=abb-docker-isolate --add-ingress-zone=docker
+sudo firewall-cmd --permanent --policy=abb-docker-isolate --add-egress-zone=trusted
+sudo firewall-cmd --permanent --policy=abb-docker-isolate --set-target=DROP
+sudo firewall-cmd --reload
+```
+
+VPN for CTF platforms runs inside the container (the `tun` device), never
+routed through a Docker VPN container: that would put the untrusted Docker
+side on this box's path.
+
+### Container: first deploy
+
+As a member of `incus-admin`:
+
+```sh
+cp secrets/ssh-keys.nix.example secrets/ssh-keys.nix   # one dedicated key per client
+incus init images:nixos/26.05 bootxnix \
+  -c security.nesting=true -c limits.memory=5GiB -c limits.cpu=3
+incus config device override bootxnix eth0 ipv4.address=10.77.0.10
+incus config device add bootxnix tun unix-char path=/dev/net/tun
+incus start bootxnix
+incus file push -r ~/github/bootxnix bootxnix/root/
+incus exec bootxnix --env NIX_CONFIG='experimental-features = nix-command flakes' -- \
+  /run/current-system/sw/bin/nixos-rebuild switch --flake path:/root/bootxnix#bootxnix
+incus exec bootxnix -- /run/current-system/sw/bin/passwd identityapproved
+incus snapshot create bootxnix clean
+```
+
+- `security.nesting=true` is required by the NixOS image; the `tun` device is
+  what lets the HTB/THM VPN come up inside.
+- The static address lets the host's `~/.ssh/config` and the tailnet route
+  name the box without DHCP lookups.
+- `incus exec` uses a fixed PATH without `/run/current-system/sw/bin`, so
+  NixOS binaries need the full path ("Command not found" otherwise).
+- The stock image has flakes off. `NIX_CONFIG` is only for this first switch;
+  after it, `hosts/<box>.nix` has enabled them on the box.
+- `path:` (not a bare git flake) is required so the gitignored
+  `secrets/ssh-keys.nix` is seen at build time.
+
+### Container: update
+
+```sh
+incus file push -r ~/github/bootxnix bootxnix/root/
+incus exec bootxnix -- /run/current-system/sw/bin/nixos-rebuild switch \
+  --flake path:/root/bootxnix#bootxnix
+```
+
+`incus snapshot restore bootxnix clean` rolls the whole container back.
+
+### Connecting
+
+RDP on 45389 and sshd on 45022 both run at boot. Both sshds - the box's
+(`modules/ssh.nix`) and the VPS's - forbid TCP forwarding, so neither can carry
+`ProxyJump`, `LocalForward` or a SOCKS proxy. Instead the VPS advertises the one
+container address to the tailnet:
+
+```sh
+# on the VPS; then approve the route in the Tailscale admin console
+sudo tailscale set --advertise-routes=10.77.0.10/32
+# on the laptop
+sudo tailscale set --accept-routes
+```
+
+Then RDP and ssh from the laptop go straight to `10.77.0.10`. Nothing is published
+on the VPS's public address; `tailscale0` and `incusbr0` are both in firewalld's
+trusted zone, and Tailscale ACLs decide which tailnet devices may use the route.
+
+Each client uses its own key, only for this box, listed in
+`secrets/ssh-keys.nix`. The same `~/.ssh/config` block works on the VPS host and
+on the laptop; only `IdentityFile` differs:
+
+```
+Host bootxnix
+    HostName 10.77.0.10
+    Port 45022
+    User identityapproved
+    IdentityFile ~/.ssh/id_ed25519_bootxnix_vps   # laptop: its own bootxnix key
+```
+
+Without sshd, a shell from the host still works: `incus exec bootxnix --
+/run/current-system/sw/bin/su - identityapproved`.
 
 ## Archive
 

@@ -107,8 +107,13 @@ in
 
     # mitmproxy reads ~/.mitmproxy and ZAP ~/.ZAP; both create their own
     # directory, but `proxyca` wants somewhere to copy exported certs to that is
-    # not the tool's own confdir.
+    # not the tool's own confdir. Parents are listed so they belong to the user:
+    # tmpfiles makes missing ones root-owned, and a root-owned ~/.local/share
+    # stops xrdp-chansrv (clipboard) creating its log dir, so it never starts.
     systemd.tmpfiles.rules = [
+      "d ${home}/.local 0755 ${user} ${group} -"
+      "d ${home}/.local/share 0755 ${user} ${group} -"
+      "d ${home}/.local/share/bootxnix 0755 ${user} ${group} -"
       "d ${home}/.local/share/bootxnix/ca 0700 ${user} ${group} -"
     ];
   };
