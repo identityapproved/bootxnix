@@ -1,5 +1,5 @@
 {
-  description = "bootxnix - unprivileged Incus NixOS lab box (dwm, Rose Pine) for CTF/lab work";
+  description = "bootxnix - unprivileged Incus NixOS lab boxes (dwm, Rose Pine): CTF, bug bounty, OSINT";
 
   inputs = {
     # Pinned to the release that matches the linuxcontainers image:
@@ -28,17 +28,21 @@
     };
   };
 
-  # allowUnfree is set in hosts/bootxnix.nix (several pentest tools are
+  # allowUnfree is set in modules/box.nix (several pentest tools are
   # unfree-licensed). No proprietary GUI apps are installed by choice.
   outputs = { self, nixpkgs, zen-browser, penelope, pwn-navi, ... }:
     let
       system = "x86_64-linux";
     in
     {
-      nixosConfigurations.bootxnix = nixpkgs.lib.nixosSystem {
-        inherit system;
-        specialArgs = { inherit zen-browser penelope pwn-navi; };
-        modules = [ ./hosts/bootxnix.nix ];
-      };
+      # One configuration per role; hosts/<role>.nix picks the tooling and the
+      # identity from secrets/identities.nix. Deploy with path: (README) so the
+      # gitignored secrets are part of the build.
+      nixosConfigurations = nixpkgs.lib.genAttrs [ "ctf" "bugbounty" "osint" ] (role:
+        nixpkgs.lib.nixosSystem {
+          inherit system;
+          specialArgs = { inherit zen-browser penelope pwn-navi; };
+          modules = [ ./hosts/${role}.nix ];
+        });
     };
 }

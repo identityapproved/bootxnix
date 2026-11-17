@@ -1,14 +1,14 @@
 # SSH, hardened. Adapted from ~/github/nixlabdots/modules/ssh.nix: key-only,
-# single user, no forwarding. Port comes from hosts/bootxnix.nix (45022).
+# single user, no forwarding. Port comes from modules/box.nix (45022).
 #
 # Runs at boot: reachable only from the VPS host and, over the tailnet route to
-# 10.77.0.10/32, from tailnet devices the ACLs allow.
+# the box address, from tailnet devices the ACLs allow.
 { config, ... }:
 {
   services.openssh = {
     enable = true;
     ports = [ config.bootxnix.sshPort ];
-    openFirewall = false; # the host firewall + hosts/bootxnix.nix gate the port
+    openFirewall = false; # the host firewall + modules/box.nix gate the port
 
     # Persistent daemon rather than socket activation. The socket-activated
     # path (the 26.05 default) leaves sshd.socket reporting "active

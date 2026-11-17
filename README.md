@@ -1,33 +1,49 @@
 # bootxnix
 
-An unprivileged Incus NixOS container for CTF / lab work: suckless desktop
-(dwm + st + dmenu + slstatus), a pentest toolset, and a Rose Pine theme, reached
-from a trusted laptop over RDP.
+Unprivileged Incus NixOS containers for lab work: suckless desktop (dwm + st +
+dmenu + slstatus), a role toolset, and a Rose Pine theme, reached from a trusted
+laptop over RDP. Three roles share everything but their tools:
 
-This repo is for lab boxes. **This first box uses plain, readable identifiers**
-(user `identityapproved`, host/instance `bootxnix`, well-known repo name). A
-later, more sensitive box should copy this repo as a reference and obfuscate its
-identifiers — the user name, host name and instance name all live in one place
-(`hosts/<box>.nix`) so that is a small change.
+| role        | address    | tooling                                                     |
+|-------------|------------|-------------------------------------------------------------|
+| `ctf`       | 10.77.0.10 | CTF / pentest: web + recon, AD, exploitation, RE, pwn, RF   |
+| `bugbounty` | 10.77.0.11 | web + recon, ZAP/mitmproxy; grows as targets need tools     |
+| `osint`     | 10.77.0.12 | OSINT starter kit (people, domains, metadata)               |
+
+Every box has VPN and tunnelling (openvpn, wireguard, chisel, ligolo-ng,
+proxychains, socat) and a `tun` device.
+
+**No user or host name is committed.** They live in the gitignored
+`secrets/identities.nix`, one entry per role (copy the `.example`); the flake
+attributes and `hosts/` files use role names only. Below, `<user>` and
+`<instance>` stand for those values. Incus instance names are chosen on the VPS
+and never touch the repo.
 
 ## Layout
 
 ```
-flake.nix              nixosConfigurations.bootxnix; inputs: nixpkgs 26.05, zen-browser, penelope, pwn.navi
-hosts/bootxnix.nix     the only host file; user, hostname, ports (45022 ssh / 45389 rdp), firewall
+flake.nix              nixosConfigurations.{ctf,bugbounty,osint}; inputs: nixpkgs 26.05, zen-browser, penelope, pwn.navi
+hosts/<role>.nix       thin: identity from secrets/identities.nix + the role's tooling imports
 lib/rose-pine.nix      the palette, single source of truth for the hand-written themes
+lib/pick.nix           include a package only if the pinned nixpkgs has it
 modules/
+  box.nix              shared by every box: options (ports 45022 ssh / 45389 rdp), user, firewall, nix, shared imports
+  tunneling.nix        wireguard/chisel/ligolo-ng/proxychains/socat (openvpn is in base.nix)
   base.nix             CLI base + lainland CLI stack; navi (cheats pinned as an input)
   languages.nix        python/go/node/rust/lua runtimes
-  tooling.nix          pentest tools (guarded by `pick`); penelope pinned, no boot-time installers
+  tooling/web.nix      web/bug-bounty + recon, wordlists/payloads (ctf, bugbounty)
+  tooling/ctf.nix      AD, exploitation, RE, pwn, RF, ~/arsenal; penelope pinned (ctf)
+  tooling/osint.nix    OSINT starter set (osint)
   ssh.nix              key-only sshd on 45022
   shell.nix            zsh (oh-my-zsh random theme, vi-mode plugin) + rc.d loader
-  tmux.nix / vim.nix   /etc configs; vim is a light nvim-like setup, no plugin manager
+  tmux.nix             /etc config; ssh logins auto-attach tmux "ssh"
+  nvim.nix             neovim + stock LazyVim (config/nvim); LSPs/formatters from Nix, Mason off
+  vim.nix              parked custom vim, kept but not imported
   desktop.nix          dwm/st/slstatus (Rose Pine), xrdp session, wallpapers, dark GTK/Qt
   browsers.nix         firefox/chromium/brave/tor + zen, startpage homepage, dark + proxy CAs
-  proxies.nix          ZAP/mitmproxy: CA paths, FoxyProxy import file, Java/AWT env
+  proxies.nix          ZAP/mitmproxy: CA paths, FoxyProxy import file, Java/AWT env (ctf, bugbounty)
 config/                the actual dotfiles/configs shipped read-only under /etc/bootxnix
-secrets/               ssh-keys.nix (gitignored); commit the .example only
+secrets/               ssh-keys.nix, identities.nix (gitignored); commit the .examples only
 ```
 
 ## What runs, and as whom
@@ -48,7 +64,7 @@ one laptop reach these two ports. The host's own 22/2222/3389 stay closed.
 
 The intercepting proxies listen on loopback only: **ZAP 8090, mitmproxy 8082**
 (both default to 8080 and would collide). Those numbers are `proxyPorts` in
-`hosts/<box>.nix` and everything else - the FoxyProxy file, the shell helpers -
+`modules/box.nix` and everything else - the FoxyProxy file, the shell helpers -
 is generated from them.
 
 ## Web proxies
@@ -74,7 +90,22 @@ proxy.
   `zapgui` start each tool on its own port instead of the shared 8080 default.
 
 ZAP's OAST callback binds `0.0.0.0` on a random high port on every start. The
-input-drop firewall in `hosts/<box>.nix` is what keeps that off `eth0`.
+input-drop firewall in `modules/box.nix` is what keeps that off `eth0`.
+
+## Editor
+
+`nvim` (also `vim`, `vi`, `v`, `$EDITOR`) runs the stock LazyVim starter from
+`config/nvim`, linked read-only at `~/.config/nvim`. The **first launch clones
+the plugins from GitHub** into `~/.local/share/nvim`, so the box needs internet
+then; after that `:Lazy` shows them and `:Lazy update` updates on demand (no
+background checker). The lockfile and LazyVim's extras state live in that data
+dir because the config dir is read-only.
+
+Mason is disabled: its downloaded binaries do not run on NixOS. LSPs and
+formatters are Nix packages in `modules/nvim.nix` - add one there when an extra
+or filetype wants it. Enabled extras (`config/nvim/lua/config/lazy.lua`): json,
+yaml, markdown, python, nix, prettier. Format with `<leader>cf`; `:ConformInfo`
+and `:LspInfo` show what is attached.
 
 ## Cheatsheets
 
@@ -98,7 +129,7 @@ plugin, declared in `modules/shell.nix`, not inferred from `$EDITOR`.
 
 Wordlist paths the cheats can rely on: `pkgs.wordlists` is a `symlinkJoin`, so
 its own prefix carries a store hash and any command naming it goes stale on the
-next rebuild of the collection. `modules/tooling.nix` therefore re-points two
+next rebuild of the collection. `modules/tooling/web.nix` therefore re-points two
 stable paths at it on every activation - `/etc/bootxnix/wordlists` (also
 `$WORDLISTS`) and `~/wordlists`, a symlink to the former. Inside is the
 collection's own layout: `rockyou.txt`, `nmap.lst`, `seclists/`. `~/wordlists`
@@ -180,7 +211,7 @@ config, leaving `Ctrl-G` to navi's widget.
 | Alt+Ctrl+Shift+h/l | shrink/grow master |
 | Alt+Ctrl+Shift+j/k | fewer/more masters |
 | Alt+t / Alt+f / Alt+n | tile / monocle / cycle layout |
-| Alt+v | toggle floating |
+| Alt+v | toggle floating (per window; dialogs no longer auto-float) |
 | Alt+q / Alt+Shift+q | kill client / quit dwm |
 | Alt+1..9 (+Shift) | view / move to tag |
 | Alt+comma/period | previous / next tag |
@@ -234,75 +265,113 @@ side on this box's path.
 
 ### Container: first deploy
 
-As a member of `incus-admin`:
+As a member of `incus-admin`. Pick the row for the box (`<role>` and address
+from the table at the top; `<instance>` is any name you like):
 
 ```sh
-cp secrets/ssh-keys.nix.example secrets/ssh-keys.nix   # one dedicated key per client
-incus init images:nixos/26.05 bootxnix \
+cp secrets/ssh-keys.nix.example secrets/ssh-keys.nix       # one dedicated key per client
+cp secrets/identities.nix.example secrets/identities.nix   # fill in user/host per role
+incus init images:nixos/26.05 <instance> \
   -c security.nesting=true -c limits.memory=5GiB -c limits.cpu=3
-incus config device override bootxnix eth0 ipv4.address=10.77.0.10
-incus config device add bootxnix tun unix-char path=/dev/net/tun
-incus start bootxnix
-incus file push -r ~/github/bootxnix bootxnix/root/
-incus exec bootxnix --env NIX_CONFIG='experimental-features = nix-command flakes' -- \
-  /run/current-system/sw/bin/nixos-rebuild switch --flake path:/root/bootxnix#bootxnix
-incus exec bootxnix -- /run/current-system/sw/bin/passwd identityapproved
-incus snapshot create bootxnix clean
+incus config device override <instance> eth0 ipv4.address=<address> security.port_isolation=true
+incus config device add <instance> tun unix-char path=/dev/net/tun
+incus start <instance>
+incus file push -r ~/github/bootxnix <instance>/root/
+incus exec <instance> --env NIX_CONFIG='experimental-features = nix-command flakes' -- \
+  /run/current-system/sw/bin/nixos-rebuild switch --flake path:/root/bootxnix#<role>
+incus exec <instance> -- /run/current-system/sw/bin/passwd <user>
+incus snapshot create <instance> clean
 ```
 
 - `security.nesting=true` is required by the NixOS image; the `tun` device is
-  what lets the HTB/THM VPN come up inside.
+  what lets openvpn/wireguard come up inside.
+- `security.port_isolation=true` stops containers on `incusbr0` from reaching
+  each other; each still reaches the host and the internet. Existing boxes:
+  `incus config device set <instance> eth0 security.port_isolation=true`.
+- WireGuard: an unprivileged container cannot load kernel modules, so the VPS
+  must have `wireguard` loaded (`sudo modprobe wireguard`, and list it in
+  `/etc/modules-load.d/` to survive reboots). openvpn only needs the `tun`
+  device.
 - The static address lets the host's `~/.ssh/config` and the tailnet route
   name the box without DHCP lookups.
 - `incus exec` uses a fixed PATH without `/run/current-system/sw/bin`, so
   NixOS binaries need the full path ("Command not found" otherwise).
 - The stock image has flakes off. `NIX_CONFIG` is only for this first switch;
-  after it, `hosts/<box>.nix` has enabled them on the box.
+  after it, `modules/box.nix` has enabled them on the box.
 - `path:` (not a bare git flake) is required so the gitignored
-  `secrets/ssh-keys.nix` is seen at build time.
+  `secrets/ssh-keys.nix` and `secrets/identities.nix` are seen at build time.
+  An unfilled `CHANGEME` entry fails the build with an assertion.
 
 ### Container: update
 
 ```sh
-incus file push -r ~/github/bootxnix bootxnix/root/
-incus exec bootxnix -- /run/current-system/sw/bin/nixos-rebuild switch \
-  --flake path:/root/bootxnix#bootxnix
+incus file push -r ~/github/bootxnix <instance>/root/
+incus exec <instance> -- /run/current-system/sw/bin/nixos-rebuild switch \
+  --flake path:/root/bootxnix#<role>
 ```
 
-`incus snapshot restore bootxnix clean` rolls the whole container back.
+`incus snapshot restore <instance> clean` rolls the whole container back.
+
+Renaming an instance (`incus stop <instance> && incus move <instance> <new>`)
+keeps its address, `tun` device and snapshots - they belong to the instance.
+Only the host-side commands and the `<instance>.incus` DNS name on the bridge
+change; the hostname inside comes from `secrets/identities.nix`.
 
 ### Connecting
 
 RDP on 45389 and sshd on 45022 both run at boot. Both sshds - the box's
 (`modules/ssh.nix`) and the VPS's - forbid TCP forwarding, so neither can carry
-`ProxyJump`, `LocalForward` or a SOCKS proxy. Instead the VPS advertises the one
-container address to the tailnet:
+`ProxyJump`, `LocalForward` or a SOCKS proxy. Instead the VPS advertises the
+container addresses to the tailnet:
 
 ```sh
-# on the VPS; then approve the route in the Tailscale admin console
-sudo tailscale set --advertise-routes=10.77.0.10/32
+# on the VPS; then approve the routes in the Tailscale admin console
+sudo tailscale set --advertise-routes=10.77.0.10/32,10.77.0.11/32,10.77.0.12/32
 # on the laptop
 sudo tailscale set --accept-routes
 ```
 
-Then RDP and ssh from the laptop go straight to `10.77.0.10`. Nothing is published
-on the VPS's public address; `tailscale0` and `incusbr0` are both in firewalld's
-trusted zone, and Tailscale ACLs decide which tailnet devices may use the route.
+Then RDP and ssh from the laptop go straight to the box address. Nothing is
+published on the VPS's public address; Tailscale ACLs decide which tailnet
+devices may use the routes.
 
-Each client uses its own key, only for this box, listed in
-`secrets/ssh-keys.nix`. The same `~/.ssh/config` block works on the VPS host and
-on the laptop; only `IdentityFile` differs:
+Each client uses its own key, listed in `secrets/ssh-keys.nix` and shared by
+all boxes. Those are public keys: a compromised box learns nothing it can log
+in with. The same `~/.ssh/config` block works on the VPS host and on the laptop;
+only `IdentityFile` differs:
 
 ```
-Host bootxnix
-    HostName 10.77.0.10
+Host <instance>
+    HostName <address>
     Port 45022
-    User identityapproved
-    IdentityFile ~/.ssh/id_ed25519_bootxnix_vps   # laptop: its own bootxnix key
+    User <user>
+    IdentityFile ~/.ssh/id_ed25519_lab_vps   # laptop: its own key
 ```
 
-Without sshd, a shell from the host still works: `incus exec bootxnix --
-/run/current-system/sw/bin/su - identityapproved`.
+An interactive ssh login execs into tmux session `ssh` (created or reattached);
+prefix is `Ctrl+Space` (`Ctrl-s` also works). `prefix d` detaches and closes
+the connection, leaving the session running. `ssh <instance> <cmd>`, scp and
+sftp are unaffected.
+
+Without sshd, a shell from the host still works: `incus exec <instance> --
+/run/current-system/sw/bin/su - <user>`.
+
+### Isolation: what a compromised box can reach
+
+The boxes run untrusted code (PoCs, targets' files, reverse shells). Unprivileged
+Incus maps container root to an unprivileged host uid, so escaping needs a
+kernel bug. The network is the wider door:
+
+- **Other boxes:** blocked by `security.port_isolation` (above).
+- **The VPS itself:** `incusbr0` is in firewalld's `trusted` zone (needed for
+  DHCP/DNS), which accepts *everything* from the bridge - the VPS's own sshd and
+  any other listener included. Tightening this means a dedicated zone for
+  `incusbr0` that allows only dhcp/dns to the host while still forwarding out;
+  not done yet.
+- **Tailnet peers (the laptop):** `tailscale0` shares that trusted zone, so
+  forwarding bridge -> tailnet is allowed by firewalld. Tailscale ACLs are the
+  control: the VPS node should not be allowed to open connections to the
+  laptop, only to accept them.
 
 ## Archive
 

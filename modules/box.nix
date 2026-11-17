@@ -1,37 +1,22 @@
-# bootxnix: the one host file. Every identifying value for this box lives here
-# as a `let` binding; the modules read them through the `bootxnix` options
-# below instead of hardcoding a name or port. A later, obfuscated lab box is a
-# copy of this file with the four values changed and nothing else touched.
+# Everything the three lab boxes share. A host file (hosts/<role>.nix) sets the
+# box's identity from the gitignored secrets/identities.nix and imports its
+# role tooling; the rest is here. Option defaults are the ports every box uses.
 { config, lib, pkgs, modulesPath, ... }:
-
 let
-  user = "identityapproved";
-  host = "bootxnix";
-  sshPort = 45022;
-  rdpPort = 45389;
-
-  # Intercepting-proxy listen ports. Loopback only - they are here rather than
-  # in modules/proxies.nix so the FoxyProxy import file, the shell helpers and
-  # the docs all read one set of numbers. Both tools default to 8080 and would
-  # otherwise collide.
-  proxyPorts = {
-    zap = 8090;
-    mitm = 8082;
-  };
+  cfg = config.bootxnix;
 in
 {
   imports = [
     (modulesPath + "/virtualisation/lxc-container.nix")
-    ../modules/base.nix
-    ../modules/languages.nix
-    ../modules/tooling.nix
-    ../modules/ssh.nix
-    ../modules/shell.nix
-    ../modules/tmux.nix
-    ../modules/vim.nix
-    ../modules/desktop.nix
-    ../modules/browsers.nix
-    ../modules/proxies.nix
+    ./base.nix
+    ./languages.nix
+    ./tunneling.nix
+    ./ssh.nix
+    ./shell.nix
+    ./tmux.nix
+    ./nvim.nix   # vim.nix is parked: kept in the repo, not built
+    ./desktop.nix
+    ./browsers.nix
   ];
 
   # Read by the modules; see modules/*.nix.
@@ -40,28 +25,49 @@ in
       type = lib.types.str;
       description = "Primary interactive user for this lab box.";
     };
-    sshPort = lib.mkOption { type = lib.types.port; };
-    rdpPort = lib.mkOption { type = lib.types.port; };
+    role = lib.mkOption {
+      type = lib.types.str;
+      description = "Flake attribute this box is built from (nixosConfigurations.<role>).";
+    };
+    # Non-default on purpose (README, Ports); the host nftables rule is the gate.
+    sshPort = lib.mkOption { type = lib.types.port; default = 45022; };
+    rdpPort = lib.mkOption { type = lib.types.port; default = 45389; };
+    # Intercepting-proxy listen ports, loopback only. One set of numbers for the
+    # FoxyProxy import file, the shell helpers and the docs; both tools default
+    # to 8080 and would otherwise collide. Used where proxies.nix is imported.
     proxyPorts = lib.mkOption {
       type = lib.types.attrsOf lib.types.port;
+      default = { zap = 8090; mitm = 8082; };
       description = "Loopback ports the intercepting proxies listen on.";
+    };
+    # Declared here, not in proxies.nix, because browsers.nix reads it on every
+    # box and a box without the proxies module just has none.
+    proxyCAs = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = ''
+        Where ZAP and mitmproxy put their root CA. The files do not exist until
+        each tool has been started once; Firefox ignores a Certificates.Install
+        entry that is not there, so listing them unconditionally is safe.
+      '';
     };
   };
 
   config = {
-    bootxnix = { inherit user sshPort rdpPort proxyPorts; };
-
-    networking.hostName = host;
+    assertions = [{
+      assertion = cfg.user != "CHANGEME" && config.networking.hostName != "CHANGEME";
+      message = "fill in this box's entry in secrets/identities.nix";
+    }];
 
     # Lab box: allow unfree so the full pentest toolset evaluates (several
     # nixpkgs security tools carry an unfree license). No proprietary GUI apps
-    # are installed by choice; see modules/tooling.nix and modules/browsers.nix.
+    # are installed by choice; see modules/tooling/ and modules/browsers.nix.
     nixpkgs.config.allowUnfree = true;
 
     users.mutableUsers = true;
-    users.users.${user} = {
+    users.users.${cfg.user} = {
       isNormalUser = true;
-      description = user;
+      description = cfg.user;
       extraGroups = [ "wheel" ];
       shell = pkgs.zsh;
       openssh.authorizedKeys.keys = import ../secrets/ssh-keys.nix;
@@ -75,11 +81,11 @@ in
     # chain is the real gate. Only the two service ports are reachable there.
     networking.firewall = {
       enable = true;
-      allowedTCPPorts = [ sshPort rdpPort ];
-      # HTB/THM reverse shells and payload servers arrive over the VPN tun,
+      allowedTCPPorts = [ cfg.sshPort cfg.rdpPort ];
+      # Reverse shells, payload servers and VPN peers arrive over the tun,
       # which never crosses the host forward rules. Trust the tunnel wholesale
-      # so listeners and staging servers on any port (incl. privileged :80/:445)
-      # are reachable from targets; eth0 stays gated by allowedTCPPorts above.
+      # so listeners on any port (incl. privileged :80/:445) are reachable from
+      # targets; eth0 stays gated by allowedTCPPorts above.
       trustedInterfaces = [ "tun0" ];
     };
 
@@ -88,8 +94,11 @@ in
     # from prompting on first login. No literal home path: derived from the
     # account NixOS created.
     systemd.tmpfiles.rules = [
-      "f ${config.users.users.${user}.home}/.zshrc 0644 ${user} ${config.users.users.${user}.group} -"
+      "f ${config.users.users.${cfg.user}.home}/.zshrc 0644 ${cfg.user} ${config.users.users.${cfg.user}.group} -"
     ];
+
+    # The rebuild aliases (config/zsh/aliases) build #$BOOTXNIX_ROLE.
+    environment.sessionVariables.BOOTXNIX_ROLE = cfg.role;
 
     time.timeZone = "UTC";
     i18n.defaultLocale = "en_US.UTF-8";

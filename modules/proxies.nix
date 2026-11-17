@@ -1,4 +1,4 @@
-# Intercepting proxies: ZAP + mitmproxy (no Burp by choice, see tooling.nix).
+# Intercepting proxies: ZAP + mitmproxy (no Burp by choice, see tooling/web.nix).
 #
 # Installing them was never the missing piece - a proxy you cannot trust and
 # cannot select is not usable. This module owns the three things that were
@@ -47,11 +47,23 @@ let
     tabProxy = [ ];
   };
 
+  # The envelope matches a real FoxyProxy export. "container" and "commands"
+  # are not cosmetic: the importer walks both on the way in, and when either is
+  # absent it throws and drops the whole import - the proxies never get added
+  # and the UI reports nothing. They have to be present, even empty.
   foxyproxy = builtins.toJSON {
     mode = "disable";
     sync = false;
     autoBackup = false;
     passthrough = "localhost, 127.0.0.1";
+    theme = "";
+    container = { };
+    commands = {
+      setProxy = "";
+      setTabProxy = "";
+      includeHost = "";
+      excludeHost = "";
+    };
     data = [
       (fpProxy "zap" ports.zap rose.gold)
       (fpProxy "mitmproxy" ports.mitm rose.iris)
@@ -59,16 +71,6 @@ let
   };
 in
 {
-  options.bootxnix.proxyCAs = lib.mkOption {
-    type = lib.types.listOf lib.types.str;
-    readOnly = true;
-    description = ''
-      Where ZAP and mitmproxy put their root CA. The files do not exist until
-      each tool has been started once; Firefox ignores a Certificates.Install
-      entry that is not there, so listing them unconditionally is safe.
-    '';
-  };
-
   config = {
     # ZAP 2.12+ keeps the root CA in the network add-on's directory; mitmproxy
     # writes four encodings of the same CA and .pem is the one Firefox wants.
@@ -93,7 +95,7 @@ in
     # Both proxies bind loopback, so nothing here needs a firewall hole. ZAP's
     # OAST callback service is the exception - it logs
     # "Started callback service on 0.0.0.0:37195" on every start - and the
-    # input-drop policy in hosts/bootxnix.nix is what keeps that off eth0.
+    # input-drop policy in modules/box.nix is what keeps that off eth0.
     environment.sessionVariables = {
       # Set for every login shell as well as the X session: dmenu spawns
       # commands with sh, which reads no zsh file at all.

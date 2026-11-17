@@ -51,7 +51,7 @@ listen() { penelope "${1:-4444}"; }
 
 # Fill ~/arsenal with the upload-to-target payloads: shells/ (reverse-shell
 # scripts) and enum/ (privesc binaries + scripts). The dir, its subdirs and a
-# README exist at login (modules/tooling.nix) so you see them without running
+# README exist at login (modules/tooling/ctf.nix) so you see them without running
 # anything; `arsenal` populates them. Then `cd ~/arsenal/<dir> && serve 80`.
 # Add a tool by dropping its URL in the matching list below.
 arsenal() {

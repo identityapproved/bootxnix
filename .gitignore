@@ -7,6 +7,8 @@ result-*
 
 # per-box secret: the actual key list (commit the .example only)
 secrets/ssh-keys.nix
+# per-box user/host names, kept out of the public repo (commit the .example)
+secrets/identities.nix
 
 # committed flake.lock is fine; ISO images and reference clones are not
 *.iso

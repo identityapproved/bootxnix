@@ -1,7 +1,9 @@
-# CTF / pentest tooling. Every entry goes through `pick`, so a package missing
-# from the pinned nixpkgs is skipped rather than failing the whole build; check
-# `command -v` for anything you expect and fix the attribute name here if it was
-# renamed upstream.
+# CTF / pentest tooling, ctf box only. Every entry goes through `pick`
+# (lib/pick.nix), so a package missing from the pinned nixpkgs is skipped rather
+# than failing the whole build; check `command -v` for anything you expect and
+# fix the attribute name here if it was renamed upstream. Web/recon, wordlists
+# and tunnelling live in tooling/web.nix and tunneling.nix, shared with the
+# other boxes.
 #
 # Changes from the archived VirtualBox config:
 #   - No Burp Suite / jdk17 / jython: replaced by ZAP + mitmproxy (a product
@@ -11,7 +13,7 @@
 #     package below; pdtm is dropped (its tools are packaged individually).
 { config, pkgs, lib, penelope, ... }:
 let
-  pick = set: name: lib.optional (builtins.hasAttr name set) (builtins.getAttr name set);
+  pick = import ../../lib/pick.nix lib;
 
   # Primary user's account, for the ~/arsenal rules below (never hardcode the
   # home path; derive it from the account NixOS created).
@@ -37,49 +39,11 @@ in
   programs.firejail.enable = true;
 
   environment.systemPackages =
-    # Web proxies (interception). No Burp by choice; ZAP + mitmproxy instead.
-    builtins.concatLists [
-      (pick pkgs "zap")
-      (pick pkgs "mitmproxy")
-    ]
-    # Web / Bug Bounty
-    ++ builtins.concatLists [
-      (pick pkgs "ffuf")
-      (pick pkgs "wfuzz")
-      (pick pkgs "gobuster")
-      (pick pkgs "feroxbuster")
-      (pick pkgs "nikto")
-      (pick pkgs "sqlmap")
-      (pick pkgs "httpx")
-      (pick pkgs "nuclei")
-      (pick pkgs "gau")
-      (pick pkgs "waybackurls")
-      (pick pkgs "arjun")
-      (pick pkgs "dalfox")
-      (pick pkgs "whatweb")
-      (pick pkgs "wpscan")
-    ]
-    # Recon / Enumeration
-    ++ builtins.concatLists [
-      (pick pkgs "nmap")
-      (pick pkgs "masscan")
-      (pick pkgs "amass")
-      (pick pkgs "subfinder")
-      (pick pkgs "assetfinder")
-      (pick pkgs "dnsx")
-      (pick pkgs "naabu")
-      (pick pkgs "theharvester")
-      (pick pkgs "enum4linux-ng")
-      (pick pkgs "ldapdomaindump")
-      (pick pkgs "rustscan")
-      (pick pkgs "dnsutils")        # dig/nslookup/host - cs dig-recon flow
-    ]
     # AD / Windows / lateral movement
-    ++ builtins.concatLists [
+    builtins.concatLists [
       (pick pkgs.python3Packages "impacket")   # top-level pkgs.impacket doesn't exist; scripts live here (impacket-smbserver, -secretsdump, ...)
       (pick pkgs "sshpass")
       (pick pkgs "freerdp")
-      (pick pkgs "wireguard-tools")
       (pick pkgs "netexec")
       (pick pkgs "evil-winrm")
       (pick pkgs "certipy-ad")
@@ -95,13 +59,6 @@ in
       (pick pkgs "bloodyad")        # AD object abuse (tools.md AD section)
       (pick pkgs.python3Packages "bloodyad")
       (pick pkgs "libfaketime")     # faketime - Kerberos clock-skew on AD boxes
-    ]
-    # Pivoting / tunneling
-    ++ builtins.concatLists [
-      (pick pkgs "chisel")
-      (pick pkgs "ligolo-ng")
-      (pick pkgs "proxychains-ng")
-      (pick pkgs "socat")
     ]
     # Exploitation / Frameworks
     ++ builtins.concatLists [
@@ -144,6 +101,32 @@ in
       (pick pkgs "qemu")
       (pick pkgs "valgrind")
     ]
+    # Hardware / Firmware / RF. Oriented at offline analysis of capture files
+    # (logic-analyzer dumps, SDR IQ recordings, firmware images) - the usual
+    # hardware-CTF shape - since this container has no USB passthrough. Driving
+    # a real device would also need incus USB passthrough, udev rules and the
+    # dialout group; not wired up here. binwalk (RE section) stays the firmware
+    # carver; squashfsTools unpacks the filesystems it finds.
+    ++ builtins.concatLists [
+      (pick pkgs "sigrok-cli")               # logic-analyzer / protocol decode (.sr)
+      (pick pkgs "pulseview")                # sigrok GUI
+      (pick pkgs "sigrok-firmware-fx2lafw")  # firmware for FX2 logic analyzers
+      (pick pkgs "picocom")                  # UART/serial console
+      (pick pkgs "minicom")
+      (pick pkgs "tio")
+      (pick pkgs "flashrom")                 # SPI/ROM flash dump/program
+      (pick pkgs "avrdude")                  # AVR flashing
+      (pick pkgs "openocd")                  # JTAG/SWD debug
+      (pick pkgs "dfu-util")
+      (pick pkgs "esptool")                  # ESP8266/ESP32
+      (pick pkgs "stm32flash")
+      (pick pkgs "rtl-sdr")                  # RTL2832U SDR capture
+      (pick pkgs "hackrf")
+      (pick pkgs "multimon-ng")              # digital-mode demod
+      (pick pkgs "urh")                      # Universal Radio Hacker
+      (pick pkgs "inspectrum")               # visualise captured RF
+      (pick pkgs "squashfsTools")            # unsquashfs firmware roots
+    ]
     # Network / Traffic
     ++ builtins.concatLists [
       (pick pkgs "tcpdump")
@@ -151,26 +134,9 @@ in
       (pick pkgs "bettercap")
       (pick pkgs "dsniff")
       (pick pkgs "kcat")            # Kafka producer/consumer client (formerly kafkacat; binary is `kcat`)
-    ]
-    # Payloads / Wordlists
-    ++ builtins.concatLists [
-      (pick pkgs "seclists")
-      (pick pkgs "wordlists")
-      (pick pkgs "payloadsallthethings")
     ];
 
-  # Wordlists at a path worth typing. pkgs.wordlists is a symlinkJoin, so its
-  # own prefix carries a store hash: a cheat, a tool confdir or a saved command
-  # that names it is stale after the next rebuild of that collection. These two
-  # paths are re-pointed at the current store path on every activation instead,
-  # so nothing downstream has to be rewritten:
-  #   /etc/bootxnix/wordlists  - the stable name, data under /etc like the rest
-  #   ~/wordlists              - what the pwn.navi cheats use
-  #   $WORDLISTS               - for a cheat that would rather not hardcode it
-  # Layout inside is the collection's own: rockyou.txt, nmap.lst, seclists/.
-  environment.etc = lib.optionalAttrs (pkgs ? wordlists) {
-    "bootxnix/wordlists".source = "${pkgs.wordlists}/share/wordlists";
-  } // {
+  environment.etc = {
     # Reminder seeded into ~/arsenal/README (tmpfiles C, below) so the workflow
     # is discoverable from the file tree, not from memorised shell functions.
     "arsenal/README".text = ''
@@ -195,16 +161,7 @@ in
     '';
   };
 
-  environment.sessionVariables =
-    lib.optionalAttrs (pkgs ? wordlists) { WORDLISTS = "/etc/bootxnix/wordlists"; };
-
-  # L+ so the link is re-made every activation rather than kept once; the target
-  # is the stable /etc path, so this rule itself never changes. Anything that
-  # was sitting at ~/wordlists is replaced - it is a link, not a place to put
-  # your own lists. Keep those elsewhere and reach them by their own path.
-  systemd.tmpfiles.rules = lib.optionals (pkgs ? wordlists) [
-    "L+ ${home}/wordlists - - - - /etc/bootxnix/wordlists"
-  ] ++ [
+  systemd.tmpfiles.rules = [
     # ~/arsenal is visible at login even when empty; the `arsenal` helper fills
     # shells/ and enum/. C seeds the README once and never clobbers your edits.
     "d ${home}/arsenal 0755 ${user} ${group} -"
