@@ -11,6 +11,17 @@
     source = "${pkgs.iputils}/bin/ping";
   };
 
+  # Run AppImages. `enable` gives the always-works wrapper: `appimage-run
+  # ./Foo.AppImage`. `binfmt` registers the format so `./Foo.AppImage` runs
+  # directly - but that writes to /proc/sys/fs/binfmt_misc, and this LXC
+  # container mounts /proc/sys read-only (see the ping wrapper above), so the
+  # systemd-binfmt registration may fail or no-op here. If a bare ./Foo.AppImage
+  # does not launch, use `appimage-run` instead.
+  programs.appimage = {
+    enable = true;
+    binfmt = true;
+  };
+
   environment.systemPackages = with pkgs; [
     # archived base
     bat
