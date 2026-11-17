@@ -26,7 +26,7 @@ _bootxnix_fzf_load() {
   [[ -r $kb ]] && source "$kb"
 }
 
-# CTRL-E edits the current command line in $EDITOR (vim). Registered once here;
+# CTRL-E edits the current command line in $EDITOR (nvim). Registered once here;
 # the actual bind rides the same main/viins precmd path as the fzf keys below,
 # so the vi-mode plugin's keymap relink cannot strand it.
 autoload -Uz edit-command-line
@@ -39,7 +39,7 @@ _bootxnix_fzf_bind() {
     (( $+widgets[fzf-file-widget] )) && bindkey -M $km '^T' fzf-file-widget
     # the cd widget, off ALT-C onto CTRL-O
     (( $+widgets[fzf-cd-widget] )) && bindkey -M $km '^O' fzf-cd-widget
-    # CTRL-E -> edit the line in vim (clobbers the default end-of-line)
+    # CTRL-E -> edit the line in nvim (clobbers the default end-of-line)
     (( $+widgets[edit-command-line] )) && bindkey -M $km '^E' edit-command-line
   done
 }
@@ -63,3 +63,8 @@ export FZF_ALT_C_OPTS="--preview 'ls -1 {}'"
 
 # Vi mode itself is oh-my-zsh's vi-mode plugin (modules/shell.nix), including
 # the per-mode cursor shape - nothing to set here.
+
+# Esc (Caps here) leaves viins only after KEYTIMEOUT (default 40 = 0.4s), while
+# zle waits to see if it starts an escape sequence. Over RDP that reads as lag.
+# 1 = 10ms; costs only multi-key vicmd chords like the plugin's `vv`.
+KEYTIMEOUT=1

@@ -24,6 +24,8 @@ set mouse=a
 set clipboard=unnamedplus
 set signcolumn=yes
 set updatetime=250
+" a user vimrc skips defaults.vim, so Esc waited timeoutlen (1s) for a keycode
+set ttimeout ttimeoutlen=10
 set completeopt=menuone,noselect
 
 if !isdirectory($HOME . "/.vim/undo") | call mkdir($HOME . "/.vim/undo", "p") | endif

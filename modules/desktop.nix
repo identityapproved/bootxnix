@@ -6,18 +6,56 @@ let
   user = config.bootxnix.user;
   home = config.users.users.${user}.home;
   group = config.users.users.${user}.group;
+  rose = import ../lib/rose-pine.nix;
 
-  dwm = pkgs.dwm.override {
+  # dwm auto-floats transient dialogs and fixed-size windows at map time, which
+  # is what pops Brave/ZAP/file-chooser dialogs out of the tiling. The line sits
+  # inside an `if (!c->isfloating)` guard, so forcing it to 0 only tiles windows
+  # no rule has already floated - the rules table (e.g. Pinentry) and manual
+  # Mod+v still float normally. substituteInPlace fails the build if the line
+  # moves upstream, so a dwm bump surfaces loudly rather than silently floating
+  # dialogs again.
+  dwm = (pkgs.dwm.override {
     conf = builtins.readFile ../config/suckless/dwm/config.h;
-  };
+  }).overrideAttrs (old: {
+    # Leading newline is required: dwm's own `conf` postPatch ends in
+    # `cp ... config.def.h` with no terminator, and a Nix '' string drops its
+    # first newline, so without this the substituteInPlace runs on as arguments
+    # to that cp (cp: unrecognized option '--replace').
+    postPatch = (old.postPatch or "") + "\n" + ''
+      substituteInPlace dwm.c \
+        --replace 'c->isfloating = c->oldstate = trans != None || c->isfixed;' \
+                  'c->isfloating = c->oldstate = 0;'
+    '';
+  });
 
   # st and slstatus ship a full, version-matched config.def.h (the Makefile
   # copies config.def.h -> config.h). Full files instead of in-place edits so
   # there is no regex fragility; re-check them only if upstream bumps the
   # config layout.
+  #
+  # Paste: the RDP clipboard (xfreerdp -> xrdp-chansrv) hands over CRLF text,
+  # and st's selnotify() rewrites every \n to \r, so each line arrived as \r\r -
+  # two Enters, breaking `\` continuations in zsh and doubling lines in vim. The
+  # inserted pass drops a \r that precedes \n before that rewrite. --replace-fail
+  # stops the build if an st bump moves the loop.
   st = pkgs.st.overrideAttrs (old: {
-    postPatch = (old.postPatch or "") + ''
+    postPatch = (old.postPatch or "") + "\n" + ''
       cp ${../config/suckless/st/config.h} config.def.h
+      crlf=$(cat <<'EOF'
+      if (format == 8) {
+      	uchar *s, *d;
+      	for (s = d = data; s < last; s++)
+      		if (!(*s == '\r' && s + 1 < last && s[1] == '\n'))
+      			*d++ = *s;
+      	nitems -= s - d;
+      	last = d;
+      }
+      while ((repl = memchr(repl, '\n', last - repl))) {
+      EOF
+      )
+      substituteInPlace x.c --replace-fail \
+        "while ((repl = memchr(repl, '\n', last - repl))) {" "$crlf"
     '';
   });
 
@@ -38,16 +76,20 @@ let
     # "server does not have extension for -dpms option"), so the screen saver
     # is the only blanking there is to disable.
     xset s off s noblank
-    # Keymap: xrdp/xorgxrdp pushes the client's keymap into the session *after*
-    # this script starts, clobbering both services.xserver.xkb and a one-shot
-    # setxkbmap here (confirmed: slstatus was running but `setxkbmap -query`
-    # showed no options). So set it now and re-assert it over the first ~10s,
-    # by which point xrdp has finished.
+    # Keymap: xorgxrdp loads the client's keymap on every connect, clobbering
+    # services.xserver.xkb and any one-shot setxkbmap (confirmed: `setxkbmap
+    # -query` showed no options). That happens at first connect *and* on every
+    # reconnect to this running session, where this script does not rerun - so
+    # a fixed re-assert window lost the swap after any reconnect. Watch for it
+    # instead; exits once the X server is gone.
     bootxnix_keymap() {
       setxkbmap -layout us -option caps:swapescape
     }
     bootxnix_keymap
-    ( for d in 1 2 3 5; do sleep "$d"; bootxnix_keymap; done ) &
+    ( while sleep 2; do
+        q=$(setxkbmap -query 2>/dev/null) || exit 0
+        case "$q" in *caps:swapescape*) ;; *) bootxnix_keymap ;; esac
+      done ) &
     # xrdp starts this through sesman, which does not always source
     # /etc/set-environment - so the two variables the session actually depends
     # on are repeated here rather than assumed. GTK_THEME overrides whatever a
@@ -56,8 +98,13 @@ let
     # reparent, and AWT assumes it does).
     export GTK_THEME=Adwaita:dark
     export _JAVA_AWT_WM_NONREPARENTING=1
-    feh --no-fehbg --randomize --bg-fill /etc/bootxnix/wallpapers
-    ( while sleep 900; do feh --no-fehbg --randomize --bg-fill /etc/bootxnix/wallpapers; done ) &
+    # --bg-max: scale to fit, aspect kept, never tiled; the leftover bars take
+    # the theme base colour. --bg-fill zoomed and cropped instead.
+    bootxnix_wall() {
+      feh --no-fehbg --randomize --bg-max --image-bg '${rose.base}' /etc/bootxnix/wallpapers
+    }
+    bootxnix_wall
+    ( while sleep 900; do bootxnix_wall; done ) &
     slstatus &
     exec dwm
   '';
@@ -88,7 +135,7 @@ in
   services.xrdp = {
     enable = true;
     port = config.bootxnix.rdpPort;
-    openFirewall = false; # host nftables + hosts/bootxnix.nix gate the port
+    openFirewall = false; # host nftables + modules/box.nix gate the port
     defaultWindowManager = "${session}";
   };
 
