@@ -1,3 +1,6 @@
+# PARKED: not imported (modules/box.nix uses nvim.nix). To bring it back, swap
+# the import and drop viAlias/vimAlias in nvim.nix, which would collide.
+#
 # vim, built to feel like a light nvim/LazyVim: nixpkgs plugins wired in at
 # build time (no vim-plug, no curl on first run), the old .vimrc options, and
 # fzf/tmux-navigator/git plugins. No LSP - that is what keeps it lighter.

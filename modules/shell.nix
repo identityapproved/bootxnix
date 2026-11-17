@@ -25,6 +25,8 @@
     # needs no tmux DCS wrapping.
     shellInit = ''
       VI_MODE_SET_CURSOR=true
+      # gallois' preexec shells out to perl on every command; there is no perl here.
+      ZSH_THEME_RANDOM_IGNORED=(gallois)
     '';
 
     # mkOrder 1600, not a plain definition: every rc.d module is written as
@@ -54,8 +56,8 @@
   environment.etc."bootxnix/yazi/theme.toml".source = ../config/yazi/theme.toml;
 
   environment.sessionVariables = {
-    EDITOR = "vim";
-    VISUAL = "vim";
+    EDITOR = "nvim";
+    VISUAL = "nvim";
     PAGER = "less";
     BAT_THEME = "ansi";
     FZF_DEFAULT_OPTS_FILE = "/etc/bootxnix/fzf/rose-pine.fzfrc";

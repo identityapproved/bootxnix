@@ -4,26 +4,28 @@
 # the repo copies (deploy target: /root/bootxnix).
 : "${BOOTXNIX_FLAKE:=/root/bootxnix}"
 
-alias zshconfig="sudo vim $BOOTXNIX_FLAKE/modules/shell.nix"
-alias aliasconfig="sudo vim $BOOTXNIX_FLAKE/config/zsh/aliases"
-alias tmuxconfig="sudo vim $BOOTXNIX_FLAKE/config/tmux/tmux.conf"
+# sudoedit: the editor runs as you, with your nvim config, on a temp copy.
+alias zshconfig="sudoedit $BOOTXNIX_FLAKE/modules/shell.nix"
+alias aliasconfig="sudoedit $BOOTXNIX_FLAKE/config/zsh/aliases"
+alias tmuxconfig="sudoedit $BOOTXNIX_FLAKE/config/tmux/tmux.conf"
 
 alias q="exit"
 alias rf="rm -rf"
 alias cat="bat --paging=never"
 alias c="clear"
 
-alias v="vim"
-alias vi="vim"
+alias v="nvim"
+alias vi="nvim"
 alias yz="yazi"
 alias lz="lazygit"
 
 # --- NixOS: rebuild / flake / generations ---------------------------------
 # The flake is pushed to /root/bootxnix; override BOOTXNIX_FLAKE to point
-# elsewhere. path: so uncommitted secrets/ssh-keys.nix is seen.
-alias nrb="sudo nixos-rebuild build  --flake path:$BOOTXNIX_FLAKE#bootxnix"
-alias nrs="sudo nixos-rebuild switch --flake path:$BOOTXNIX_FLAKE#bootxnix"
-alias nrt="sudo nixos-rebuild test   --flake path:$BOOTXNIX_FLAKE#bootxnix"
+# elsewhere. path: so the gitignored secrets/ are seen. BOOTXNIX_ROLE is set
+# per box (modules/box.nix).
+alias nrb="sudo nixos-rebuild build  --flake path:$BOOTXNIX_FLAKE#$BOOTXNIX_ROLE"
+alias nrs="sudo nixos-rebuild switch --flake path:$BOOTXNIX_FLAKE#$BOOTXNIX_ROLE"
+alias nrt="sudo nixos-rebuild test   --flake path:$BOOTXNIX_FLAKE#$BOOTXNIX_ROLE"
 alias nrollback="sudo nixos-rebuild switch --rollback"
 alias nfu="nix flake update --flake $BOOTXNIX_FLAKE"
 alias ngc="sudo nix-collect-garbage --delete-older-than 7d"
