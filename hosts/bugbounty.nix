@@ -1,8 +1,9 @@
 # bugbounty: web / bug bounty; tooling grows as targets need it.
 # Identity (user, hostname) comes from the gitignored secrets/identities.nix,
 # so no name for this box is committed. Incus address 10.77.0.11 (README, Deploy).
-{ ... }:
+{ pkgs, lib, ... }:
 let
+  pick = import ../lib/pick.nix lib;
   id = (import ../secrets/identities.nix).bugbounty;
 in
 {
@@ -15,4 +16,9 @@ in
   bootxnix.role = "bugbounty";
   bootxnix.user = id.user;
   networking.hostName = id.host;
+
+  # bugbounty-only tooling; web.nix is shared with ctf.
+  environment.systemPackages = builtins.concatLists [
+    (pick pkgs "bbot")              # recursive recon: subdomains, ports, web
+  ];
 }

@@ -21,6 +21,7 @@ in
       (pick pkgs "theharvester")    # emails/hosts from public sources
       (pick pkgs "recon-ng")
       (pick pkgs "spiderfoot")      # web UI, many modules
+      (pick pkgs "bbot")            # recursive OSINT/recon, many modules
     ]
     # Domains / infrastructure
     ++ builtins.concatLists [
