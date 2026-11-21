@@ -32,7 +32,10 @@ let
       installation_mode = "normal_installed";
       update_url = "https://clients2.google.com/service/update2/crx";
       toolbar_pin = if pinned then "force_pinned" else "default_unpinned";
-    }) (import ../config/browser/chromium-extensions.nix);
+    }) (import ../config/browser/chromium-extensions.nix)
+    # FoxyProxy, replaced by brave-proxy/chromium-proxy (modules/proxies.nix).
+    # Dropping it from the list alone would leave installed copies behind.
+    // { "gcknhkkoolaabfmlnjonogaaifnjlfnp" = { installation_mode = "removed"; }; };
 
   # Proxy CA paths, owned by modules/proxies.nix. Firefox silently skips an
   # entry whose file does not exist, so listing both before either proxy has
@@ -86,9 +89,9 @@ let
       ExtensionSettings = {
         "*" = { installation_mode = "allowed"; };
         "uBlock0@raymondhill.net"   = { installation_mode = "normal_installed"; install_url = amo "ublock-origin"; };
-        # FoxyProxy has to work in private windows too - a scoped browsing
-        # session is the normal way to keep an engagement's cookies apart.
-        "foxyproxy@eric.h.jung"     = { installation_mode = "normal_installed"; install_url = amo "foxyproxy-standard"; private_browsing = true; };
+        # Dropped for brave-proxy/chromium-proxy + PAC (modules/proxies.nix);
+        # "blocked" also uninstalls it from profiles that already have it.
+        "foxyproxy@eric.h.jung"     = { installation_mode = "blocked"; };
         "wappalyzer@crunchlabz.com" = { installation_mode = "normal_installed"; install_url = amo "wappalyzer"; };
         "addon@darkreader.org"      = { installation_mode = "normal_installed"; install_url = amo "darkreader"; };
       };

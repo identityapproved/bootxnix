@@ -33,7 +33,7 @@ in
     sshPort = lib.mkOption { type = lib.types.port; default = 45022; };
     rdpPort = lib.mkOption { type = lib.types.port; default = 45389; };
     # Intercepting-proxy listen ports, loopback only. One set of numbers for the
-    # FoxyProxy import file, the shell helpers and the docs; both tools default
+    # PAC template, the shell helpers and the docs; both tools default
     # to 8080 and would otherwise collide. Used where proxies.nix is imported.
     proxyPorts = lib.mkOption {
       type = lib.types.attrsOf lib.types.port;

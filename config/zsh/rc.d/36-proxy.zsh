@@ -1,7 +1,7 @@
 # Intercepting-proxy helpers. The declarative half lives in modules/proxies.nix
-# (FoxyProxy import file, Firefox/Zen CA policy, the Java/AWT environment); what
-# is left is the part no config file can do, because it writes into per-user
-# databases the tools create at runtime.
+# (PAC template, brave-proxy/chromium-proxy, Firefox/Zen CA policy, the Java/AWT
+# environment); what is left is the part no config file can do, because it
+# writes into per-user databases the tools create at runtime.
 #
 # $PROXY_PORT_ZAP / $PROXY_PORT_MITM come from environment.sessionVariables, so
 # they are set for sh-spawned commands too, not just this shell.
@@ -52,8 +52,21 @@ proxyca() {
   # An empty NSS db has to be created before anything can be added to it.
   [[ -f "$nssdb/cert9.db" ]] || certutil -N -d "sql:$nssdb" --empty-password
 
+  # ZAP keeps its root CA only inside config.xml: a base64url PKCS12 under
+  # <rootCa><ks>, with ZAP's fixed keystore password. Export it as PEM so the
+  # NSS db and the Firefox/Zen policy (modules/proxies.nix) can read it.
+  local zapca="$HOME/.local/share/bootxnix/ca/zap-root-ca.pem" ks
+  ks=$(sed -n 's:.*<ks>\(.*\)</ks>.*:\1:p' "$HOME/.ZAP/config.xml" 2>/dev/null)
+  if [[ -n "$ks" ]]; then
+    mkdir -p "${zapca:h}"
+    print -rn -- "${ks[(f)1]}" | tr '_-' '/+' | base64 -di 2>/dev/null \
+      | openssl pkcs12 -nokeys -passin pass:0w45P.Z4p 2>/dev/null \
+      | openssl x509 -out "$zapca" \
+      || { echo "proxyca: could not export ZAP's CA from config.xml" >&2; rm -f "$zapca"; }
+  fi
+
   for name src in \
-    zap       "$HOME/.ZAP/network/root_ca.pem" \
+    zap       "$zapca" \
     mitmproxy "$HOME/.mitmproxy/mitmproxy-ca-cert.pem"
   do
     [[ -f "$src" ]] || { echo "proxyca: no $name CA yet ($src)"; continue; }

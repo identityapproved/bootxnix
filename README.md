@@ -41,7 +41,7 @@ modules/
   vim.nix              parked custom vim, kept but not imported
   desktop.nix          dwm/st/slstatus (Rose Pine), xrdp session, wallpapers, dark GTK/Qt
   browsers.nix         firefox/chromium/brave/tor + zen, startpage homepage, dark + proxy CAs
-  proxies.nix          ZAP/mitmproxy: CA paths, FoxyProxy import file, Java/AWT env (ctf, bugbounty)
+  proxies.nix          ZAP/mitmproxy: CA paths, PAC + proxied browser launchers, Java/AWT env (ctf, bugbounty)
 config/                the actual dotfiles/configs shipped read-only under /etc/bootxnix
 secrets/               ssh-keys.nix, identities.nix (gitignored); commit the .examples only
 ```
@@ -64,7 +64,7 @@ one laptop reach these two ports. The host's own 22/2222/3389 stay closed.
 
 The intercepting proxies listen on loopback only: **ZAP 8090, mitmproxy 8082**
 (both default to 8080 and would collide). Those numbers are `proxyPorts` in
-`modules/box.nix` and everything else - the FoxyProxy file, the shell helpers -
+`modules/box.nix` and everything else - the PAC template, the shell helpers -
 is generated from them.
 
 ## Web proxies
@@ -78,16 +78,36 @@ proxy.
   a restart. Chromium and Brave read `~/.pki/nssdb`, which only `certutil` can
   write and no policy can reach, so run **`proxyca`** once after starting each
   proxy for the first time. It generates the mitmproxy CA if it is missing,
-  loads whatever exists into the NSS db, and says which ones it found.
-- **FoxyProxy.** Its settings live in extension storage, which no policy file
-  can seed, so the profiles ship as its own import format at
-  `/etc/bootxnix/foxyproxy.json` (zap 8090, mitmproxy 8082). Import once per
-  browser: *FoxyProxy -> Options -> Import Settings*. It is deliberately not
-  force-fed through managed storage, which would need no import but would turn
-  the options UI read-only - wrong when per-engagement include/exclude patterns
-  get edited constantly.
+  exports ZAP's (ZAP writes no CA file; the root sits inside
+  `~/.ZAP/config.xml`) to `~/.local/share/bootxnix/ca/zap-root-ca.pem`, loads
+  whatever exists into the NSS db, and says which ones it found. Firefox/Zen
+  read that exported file too, so they also need `proxyca` once for ZAP.
+- **Proxied browsers.** No proxy extension (FoxyProxy imports never took, so
+  it is removed everywhere). `brave-proxy` and `chromium-proxy` (also in
+  dmenu) start a separate profile under `~/.local/share/bootxnix/` with no
+  extensions, routed by `~/.config/bootxnix/proxy.pac`. The first launch seeds
+  that file from `/etc/bootxnix/proxy.pac`; it is yours to edit and is re-read
+  on every launch, so edit and relaunch. Default: everything to ZAP 8090, or
+  mitmproxy 8082 if ZAP is down (with both up, ZAP gets it all; run one, or
+  route hosts per tool in the file) - two alternatives, not a chain, and never
+  DIRECT, so with neither running nothing loads. Commented examples in the
+  file: one tool for a host, DIRECT exclusions, blocking. Routing is by host
+  only (HTTPS hides the path from PAC). Normal Brave/Chromium, Firefox and Zen
+  stay unproxied.
+- **One tool per browser.** `brave-zap`, `brave-mitm`, `chromium-zap`,
+  `chromium-mitm` ignore the PAC file and send everything to that one proxy,
+  each from its own profile, so e.g. Brave through ZAP and Chromium through
+  mitmproxy run side by side. One process per profile: a second launch while
+  a window is open only adds a window and ignores new flags or PAC edits, so
+  close them all before relaunching.
+- **No vendor noise.** Every launcher blocks `*.brave.com` in the PAC it
+  generates (the browser's updater, variations, dictionary and stats calls),
+  whatever your file says, and starts with background networking, component
+  updates and pings switched off, so most are never attempted.
 - **Shell helpers** (`config/zsh/rc.d/36-proxy.zsh`): `mitm` / `mitmw` and
   `zapgui` start each tool on its own port instead of the shared 8080 default.
+  Plain `mitmproxy`/`mitmweb` land on 127.0.0.1:8082 too, via a
+  `~/.mitmproxy/config.yaml` seeded once (an existing one is left alone).
 
 ZAP's OAST callback binds `0.0.0.0` on a random high port on every start. The
 input-drop firewall in `modules/box.nix` is what keeps that off `eth0`.
@@ -144,9 +164,9 @@ a toolbar button. Every id carries its store name as a trailing comment - the
 ids are opaque and the store is the only lookup, so the re-resolve command lives
 in that file's header.
 
-Five are pinned (`force_pinned`): FoxyProxy, Wappalyzer, Hack-Tools,
-EditThisCookie, Dark Reader. The other thirteen are installed but
-`default_unpinned` - all eighteen pinned would leave no room for the URL bar at
+Four are pinned (`force_pinned`): Wappalyzer, Hack-Tools, EditThisCookie,
+Dark Reader. The other thirteen are installed but `default_unpinned` - all
+seventeen pinned would leave no room for the URL bar at
 RDP widths. Pinning is Chrome-family only; Firefox has no policy for it, so the
 Firefox and Zen sets stay in the unified extensions panel.
 

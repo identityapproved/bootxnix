@@ -30,7 +30,6 @@
 # Hunter, Shodan, S3BucketList, d3coder, Mitaka, Vortimo.
 {
   # Proxy / interception
-  "gcknhkkoolaabfmlnjonogaaifnjlfnp" = true;  # FoxyProxy
   "fjkmabmdepjfammlpliljpnbhleegehm" = false; # WebRTC Control
 
   # Recon / fingerprinting
