@@ -20,5 +20,12 @@ in
   # bugbounty-only tooling; web.nix is shared with ctf.
   environment.systemPackages = builtins.concatLists [
     (pick pkgs "bbot")              # recursive recon: subdomains, ports, web
+  ]
+  # Coding agents. Not `pick`: a missing one should fail the build rather
+  # than ship a box without it. claude-code is unfree (allowUnfree,
+  # modules/box.nix); updates come with flake updates.
+  ++ [
+    pkgs.claude-code
+    pkgs.opencode
   ];
 }

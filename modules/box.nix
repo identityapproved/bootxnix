@@ -25,6 +25,13 @@ in
       type = lib.types.str;
       description = "Primary interactive user for this lab box.";
     };
+    # Matches the host user's uid, so an incus disk device with shift=true
+    # shows host files as owned by this user.
+    uid = lib.mkOption {
+      type = lib.types.int;
+      default = 1001;
+      description = "uid of the primary user; keep equal to the host user's uid.";
+    };
     role = lib.mkOption {
       type = lib.types.str;
       description = "Flake attribute this box is built from (nixosConfigurations.<role>).";
@@ -67,6 +74,7 @@ in
     users.mutableUsers = true;
     users.users.${cfg.user} = {
       isNormalUser = true;
+      inherit (cfg) uid;
       description = cfg.user;
       extraGroups = [ "wheel" ];
       shell = pkgs.zsh;
