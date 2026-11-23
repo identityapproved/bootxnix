@@ -6,15 +6,14 @@ let
   user = config.bootxnix.user;
   home = config.users.users.${user}.home;
   group = config.users.users.${user}.group;
-  rose = import ../lib/rose-pine.nix;
 
-  # dwm auto-floats transient dialogs and fixed-size windows at map time, which
-  # is what pops Brave/ZAP/file-chooser dialogs out of the tiling. The line sits
-  # inside an `if (!c->isfloating)` guard, so forcing it to 0 only tiles windows
-  # no rule has already floated - the rules table (e.g. Pinentry) and manual
-  # Mod+v still float normally. substituteInPlace fails the build if the line
-  # moves upstream, so a dwm bump surfaces loudly rather than silently floating
-  # dialogs again.
+  # dwm auto-floats new windows from three places, which is what pops
+  # Brave/ZAP/file-chooser dialogs out of the tiling: transient or fixed-size
+  # windows in manage(), _NET_WM_WINDOW_TYPE_DIALOG in updatewindowtype() (runs
+  # before that manage() line, so GTK file pickers floated past the first
+  # patch alone), and a later WM_TRANSIENT_FOR change in propertynotify(). All
+  # three are disabled; the rules table (e.g. Pinentry) and manual Mod+v still
+  # float. --replace-fail stops the build if a dwm bump moves any of them.
   dwm = (pkgs.dwm.override {
     conf = builtins.readFile ../config/suckless/dwm/config.h;
   }).overrideAttrs (old: {
@@ -24,8 +23,12 @@ let
     # to that cp (cp: unrecognized option '--replace').
     postPatch = (old.postPatch or "") + "\n" + ''
       substituteInPlace dwm.c \
-        --replace 'c->isfloating = c->oldstate = trans != None || c->isfixed;' \
-                  'c->isfloating = c->oldstate = 0;'
+        --replace-fail 'c->isfloating = c->oldstate = trans != None || c->isfixed;' \
+                       'c->isfloating = c->oldstate = 0;' \
+        --replace-fail 'if (wtype == netatom[NetWMWindowTypeDialog])' \
+                       'if (0)' \
+        --replace-fail 'if (!c->isfloating && (XGetTransientForHint(dpy, c->win, &trans)) &&' \
+                       'if (0 && (XGetTransientForHint(dpy, c->win, &trans)) &&'
     '';
   });
 
@@ -98,13 +101,10 @@ let
     # reparent, and AWT assumes it does).
     export GTK_THEME=Adwaita:dark
     export _JAVA_AWT_WM_NONREPARENTING=1
-    # --bg-max: scale to fit, aspect kept, never tiled; the leftover bars take
-    # the theme base colour. --bg-fill zoomed and cropped instead.
-    bootxnix_wall() {
-      feh --no-fehbg --randomize --bg-max --image-bg '${rose.base}' /etc/bootxnix/wallpapers
-    }
-    bootxnix_wall
-    ( while sleep 900; do bootxnix_wall; done ) &
+    # The Mod+w command, run once. X starts at 1024x768 and the client resizes
+    # it a few seconds after login, which tiles a wallpaper set before that, so
+    # wait it out. A reconnect at another size tiles it again: press Mod+w.
+    ( sleep 6; feh --no-fehbg --randomize --bg-fill /etc/bootxnix/wallpapers ) &
     slstatus &
     exec dwm
   '';
