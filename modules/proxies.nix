@@ -9,8 +9,8 @@
 #      Brave read the per-user NSS db, which only `certutil` can write - that is
 #      the `proxyca` shell function in config/zsh/rc.d/36-proxy.zsh.
 #   2. A way to select a proxy. No extension (FoxyProxy imports never took):
-#      `brave-proxy` / `chromium-proxy` run a separate, extension-free profile
-#      routed by an editable PAC file seeded from /etc/bootxnix/proxy.pac,
+#      `brave-proxy` / `chromium-proxy` run a separate profile routed by an
+#      editable PAC file seeded from /etc/bootxnix/proxy.pac,
 #      generated here from the ports so there is one source of truth.
 #   3. The Java/AWT environment. ZAP is Swing, dwm is non-reparenting, and AWT
 #      assumes the WM reparents its windows - without _JAVA_AWT_WM_NONREPARENTING
@@ -67,12 +67,14 @@ let
     };
   '';
 
-  # A separate profile with no extensions. tool = null routes by the user's
+  # A separate profile with the policy extension set (Vimium C etc. - their
+  # first fetch goes through the proxy too). tool = null routes by the user's
   # PAC copy (`<browser>-proxy`); a tool name pins every request to that proxy
   # (`<browser>-zap`, `<browser>-mitm`), each with its own profile so they run
   # side by side. The PAC goes in as a data: URL because Chromium may refuse
-  # file:// PAC. The flags stop most background fetches from being attempted
-  # at all; the guard catches whatever still tries.
+  # file:// PAC. No --disable-background-networking: it also stops the
+  # extension updater, which is what installs the policy extensions. The
+  # remaining flags cut what they can; the guard catches Brave's own calls.
   proxied = name: bin: tool:
     let
       id = if tool == null then "${name}-proxy" else "${name}-${tool}";
@@ -91,10 +93,49 @@ let
       exec ${bin} \
         --user-data-dir="$HOME/.local/share/bootxnix/${id}" \
         --proxy-pac-url="data:application/x-ns-proxy-autoconfig;base64,$b64" \
-        --disable-extensions --no-first-run \
-        --disable-background-networking --disable-component-update \
+        --no-first-run --disable-component-update \
         --disable-domain-reliability --no-pings "$@"
     '';
+
+  # mitmproxy/mitmweb/mitmdump all read ~/.mitmproxy/config.yaml; linked to
+  # this so every activation brings it back to the repo's version.
+  mitmConfig = ''
+    # Managed by bootxnix (modules/proxies.nix); edits here are replaced on
+    # the next switch. One-off overrides: `mitmproxy --set key=value`.
+
+    # Loopback only, on the PAC's port (plain mitmproxy would bind 0.0.0.0:8080).
+    listen_host: 127.0.0.1
+    listen_port: ${toString ports.mitm}
+
+    # Console: plain dark palette over the terminal's own background.
+    console_palette: dark
+    console_palette_transparent: true
+
+    # nvim/vim end every saved file with a newline, which landed in the last
+    # form field of an edited body (password_confirmation: test123\n).
+    console_strip_trailing_newlines: true
+
+    # Readable traffic: no 304s hiding bodies, no gzip/br to decode, and the
+    # Host header (not the IP) in flow URLs.
+    anticache: true
+    anticomp: true
+    showhost: true
+
+    # Lab targets run self-signed certs; don't refuse them upstream.
+    ssl_insecure: true
+
+    # Every flow is kept: appended to one file per day, reopened with
+    # `mitmproxy -r ~/.mitmproxy/flows/<date>.mitm`.
+    save_stream_file: +~/.mitmproxy/flows/%Y-%m-%d.mitm
+
+    # Downloads past 10 MB stream through instead of filling RAM (and are not
+    # stored or editable).
+    stream_large_bodies: 10m
+
+    # mitmweb: no browser launch (it would open unproxied); browse to
+    # 127.0.0.1:8081 yourself.
+    web_open_browser: false
+  '';
 
   launchers = lib.concatMap (b:
     lib.optionals (pkgs ? ${b}) (map (proxied b "${pkgs.${b}}/bin/${b}") [ null "zap" "mitm" ]))
@@ -119,6 +160,7 @@ in
       ++ launchers;
 
     environment.etc."bootxnix/proxy.pac".text = pac;
+    environment.etc."bootxnix/mitmproxy/config.yaml".text = mitmConfig;
 
     # Both proxies bind loopback, so nothing here needs a firewall hole. ZAP's
     # OAST callback service is the exception - it logs
@@ -145,11 +187,10 @@ in
       "d ${home}/.local/share 0755 ${user} ${group} -"
       "d ${home}/.local/share/bootxnix 0755 ${user} ${group} -"
       "d ${home}/.local/share/bootxnix/ca 0700 ${user} ${group} -"
-      # Plain `mitmproxy`/`mitmweb`/`mitmdump` otherwise bind 0.0.0.0:8080,
-      # off the PAC's port and off loopback. Created only if missing (`f`),
-      # so an existing config is left alone; `mitm -p` still overrides.
+      # L+ re-points it every activation (replacing any file there), so the
+      # repo's mitmproxy config is what runs; `mitm -p` still overrides.
       "d ${home}/.mitmproxy 0755 ${user} ${group} -"
-      "f ${home}/.mitmproxy/config.yaml 0644 ${user} ${group} - {listen_host: 127.0.0.1, listen_port: ${toString ports.mitm}}"
+      "L+ ${home}/.mitmproxy/config.yaml - - - - /etc/bootxnix/mitmproxy/config.yaml"
     ];
   };
 }

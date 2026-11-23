@@ -84,8 +84,10 @@ proxy.
   read that exported file too, so they also need `proxyca` once for ZAP.
 - **Proxied browsers.** No proxy extension (FoxyProxy imports never took, so
   it is removed everywhere). `brave-proxy` and `chromium-proxy` (also in
-  dmenu) start a separate profile under `~/.local/share/bootxnix/` with no
-  extensions, routed by `~/.config/bootxnix/proxy.pac`. The first launch seeds
+  dmenu) start a separate profile under `~/.local/share/bootxnix/` with the
+  same policy extensions as normal Brave/Chromium (Vimium C included; the
+  first launch fetches them through the proxy, so start ZAP or mitmproxy
+  first), routed by `~/.config/bootxnix/proxy.pac`. The first launch seeds
   that file from `/etc/bootxnix/proxy.pac`; it is yours to edit and is re-read
   on every launch, so edit and relaunch. Default: everything to ZAP 8090, or
   mitmproxy 8082 if ZAP is down (with both up, ZAP gets it all; run one, or
@@ -102,12 +104,21 @@ proxy.
   close them all before relaunching.
 - **No vendor noise.** Every launcher blocks `*.brave.com` in the PAC it
   generates (the browser's updater, variations, dictionary and stats calls),
-  whatever your file says, and starts with background networking, component
-  updates and pings switched off, so most are never attempted.
+  whatever your file says, and starts with component updates, domain
+  reliability reports and pings switched off. Background networking stays on:
+  switching it off would also stop the extension installs.
 - **Shell helpers** (`config/zsh/rc.d/36-proxy.zsh`): `mitm` / `mitmw` and
   `zapgui` start each tool on its own port instead of the shared 8080 default.
-  Plain `mitmproxy`/`mitmweb` land on 127.0.0.1:8082 too, via a
-  `~/.mitmproxy/config.yaml` seeded once (an existing one is left alone).
+  Plain `mitmproxy`/`mitmweb` land on 127.0.0.1:8082 too.
+- **mitmproxy config.** `~/.mitmproxy/config.yaml` is a link to
+  `/etc/bootxnix/mitmproxy/config.yaml` (`mitmConfig` in
+  `modules/proxies.nix`), re-made on every switch: dark palette, loopback
+  8082, the editor's trailing newline stripped from edited bodies,
+  anticache/anticomp, Host header in URLs, upstream self-signed certs
+  accepted (`ssl_insecure`), bodies over 10 MB streamed, and every flow
+  appended to `~/.mitmproxy/flows/<date>.mitm` (`mitmproxy -r` to reopen;
+  prune it yourself). mitmweb opens no browser: use 127.0.0.1:8081. Change it
+  in the repo; one-offs with `--set key=value`.
 
 ZAP's OAST callback binds `0.0.0.0` on a random high port on every start. The
 input-drop firewall in `modules/box.nix` is what keeps that off `eth0`.
@@ -154,7 +165,9 @@ stable paths at it on every activation - `/etc/bootxnix/wordlists` (also
 `$WORDLISTS`) and `~/wordlists`, a symlink to the former. Inside is the
 collection's own layout: `rockyou.txt`, `nmap.lst`, `seclists/`. `~/wordlists`
 is re-made on each activation, so it is a link and not somewhere to keep lists
-of your own.
+of your own. The Kali paths `/usr/share/wordlists` and `/usr/share/seclists`
+are linked the same way, so feroxbuster's built-in default wordlist and
+commands copied from writeups resolve as-is.
 
 ## Browser extensions
 
@@ -164,11 +177,17 @@ a toolbar button. Every id carries its store name as a trailing comment - the
 ids are opaque and the store is the only lookup, so the re-resolve command lives
 in that file's header.
 
-Four are pinned (`force_pinned`): Wappalyzer, Hack-Tools, EditThisCookie,
-Dark Reader. The other thirteen are installed but `default_unpinned` - all
-seventeen pinned would leave no room for the URL bar at
-RDP widths. Pinning is Chrome-family only; Firefox has no policy for it, so the
-Firefox and Zen sets stay in the unified extensions panel.
+None are pinned now: all eleven are installed `default_unpinned`, behind the
+puzzle-piece menu (pinning many leaves no room for the URL bar at RDP widths).
+A value of `true` pins one with `force_pinned`. Pinning is Chrome-family only;
+Firefox has no policy for it, so the Firefox and Zen sets stay in the unified
+extensions panel.
+
+Switched-off extensions stay in that file as comments (Wappalyzer, Hack-Tools,
+EditThisCookie, UA Switcher, Open Multiple URLs), and `modules/browsers.nix`
+marks them `removed` so installed copies are uninstalled. Restoring one means
+uncommenting it there and deleting its line from the `removed` list, which
+wins. Firefox's Wappalyzer is likewise `blocked`, its old line kept commented.
 
 An id the store serves no name for is a delisted listing and cannot be fetched
 from the update service, so its policy install fails quietly on every start.
@@ -194,8 +213,10 @@ systems had to be told, because none of them follows another:
   apps carry their own `QT_PLUGIN_PATH`, so a style plugin merely installed into
   `systemPackages` is never found.
 - **Firefox and Zen** read their own `browser.theme.*` prefs and come up light
-  whatever the platform says, so those are locked by policy. Chromium and Brave
-  follow GTK for their chrome, and Dark Reader handles page content.
+  whatever the platform says, so those are locked by policy; Dark Reader
+  handles their page content. Chromium and Brave follow GTK for their chrome
+  and leave pages as sites draw them (Dark Reader was removed there as too
+  noisy).
 
 **Java/Swing** is a fourth case and not a theme at all: dwm does not reparent
 windows, AWT assumes the WM does, and without `_JAVA_AWT_WM_NONREPARENTING=1`

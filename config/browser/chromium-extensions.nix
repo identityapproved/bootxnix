@@ -28,12 +28,16 @@
 # Dropped for this box (OSINT/throwaway-identity tooling it has no use for, and
 # each one is an extra origin with host permissions on every page): Temp Mail,
 # Hunter, Shodan, S3BucketList, d3coder, Mitaka, Vortimo.
+#
+# Commented out = switched off, kept for an easy way back. modules/browsers.nix
+# lists them as "removed" so installed copies are uninstalled; to restore one,
+# uncomment it here and delete its line there (that list wins over this one).
 {
   # Proxy / interception
   "fjkmabmdepjfammlpliljpnbhleegehm" = false; # WebRTC Control
 
   # Recon / fingerprinting
-  "gppongmhjkpfnbhagpmjfkannfbllamg" = true;  # Wappalyzer - Technology profiler
+  # "gppongmhjkpfnbhagpmjfkannfbllamg" = true;  # Wappalyzer - Technology profiler
   "pampamgoihgcedonnphgehgondkhikel" = false; # DotGit
   "kfhniponecokdefffkpagipffdefeldb" = false; # FindSomething
   "ppliilneafplhagjhhphcjmjdmbjagcp" = false; # EndPointer
@@ -42,15 +46,14 @@
   "mmbhfeiddhndihdjeganjggkmjapkffm" = false; # EXIF Viewer Pro
 
   # Request / DOM tampering
-  "cmbndhnoonmghfofefkcccljbkdpamhi" = true;  # Hack-Tools
-  "ojfebgpkimhlhcblbalbfjblapadhbol" = true;  # EditThisCookie (V3)
-  "omanlgcpomfhgbfnlhmfilokfggfpblb" = false; # UA Switcher
+  # "cmbndhnoonmghfofefkcccljbkdpamhi" = true;  # Hack-Tools
+  # "ojfebgpkimhlhcblbalbfjblapadhbol" = true;  # EditThisCookie (V3)
+  # "omanlgcpomfhgbfnlhmfilokfggfpblb" = false; # UA Switcher
   "cidlcjdalomndpeagkjpnefhljffbnlo" = false; # Toggle JavaScript
   "lkpfjhmpbmpflldmdpdoabimdbaclolp" = false; # DOMLogger++
   "dhildnnjbegaggknfkagdpnballiepfm" = false; # rep+
 
   # Quality of life
-  "oifijhaokejakekmnjmphonojcfkpbbh" = false; # Open Multiple URLs
-  "eimadpbcbfnmbkopoojfekhnkhdbieeh" = true;  # Dark Reader
+  # "oifijhaokejakekmnjmphonojcfkpbbh" = false; # Open Multiple URLs
   "hfjbmagddngcpeloejdejnfgbamkjaeg" = false; # Vimium C - All by Keyboard
 }

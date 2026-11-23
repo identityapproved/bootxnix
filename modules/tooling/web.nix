@@ -72,7 +72,12 @@ in
   # is the stable /etc path, so this rule itself never changes. Anything that
   # was sitting at ~/wordlists is replaced - it is a link, not a place to put
   # your own lists. Keep those elsewhere and reach them by their own path.
+  # The two Kali paths too: feroxbuster's built-in default wordlist is
+  # /usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt, and
+  # writeups/cheats assume both. NixOS has no /usr/share otherwise.
   systemd.tmpfiles.rules = lib.optionals (pkgs ? wordlists) [
     "L+ ${home}/wordlists - - - - /etc/bootxnix/wordlists"
+    "L+ /usr/share/wordlists - - - - /etc/bootxnix/wordlists"
+    "L+ /usr/share/seclists - - - - /etc/bootxnix/wordlists/seclists"
   ];
 }

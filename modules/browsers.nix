@@ -33,9 +33,22 @@ let
       update_url = "https://clients2.google.com/service/update2/crx";
       toolbar_pin = if pinned then "force_pinned" else "default_unpinned";
     }) (import ../config/browser/chromium-extensions.nix)
-    # FoxyProxy, replaced by brave-proxy/chromium-proxy (modules/proxies.nix).
-    # Dropping it from the list alone would leave installed copies behind.
-    // { "gcknhkkoolaabfmlnjonogaaifnjlfnp" = { installation_mode = "removed"; }; };
+    # Dropped extensions: dropping one from the list alone would leave
+    # installed copies behind, so "removed" uninstalls them. FoxyProxy was
+    # replaced by brave-proxy/chromium-proxy (modules/proxies.nix); Dark Reader
+    # was too noisy here (Firefox and Zen keep it); the rest are unused and
+    # commented out in chromium-extensions.nix (EditThisCookie also posts to
+    # analytics.editcookie.com). This list wins: restoring one means deleting
+    # its line here too.
+    // lib.genAttrs [
+      "gcknhkkoolaabfmlnjonogaaifnjlfnp" # FoxyProxy
+      "eimadpbcbfnmbkopoojfekhnkhdbieeh" # Dark Reader
+      "gppongmhjkpfnbhagpmjfkannfbllamg" # Wappalyzer
+      "cmbndhnoonmghfofefkcccljbkdpamhi" # Hack-Tools
+      "ojfebgpkimhlhcblbalbfjblapadhbol" # EditThisCookie (V3)
+      "omanlgcpomfhgbfnlhmfilokfggfpblb" # UA Switcher
+      "oifijhaokejakekmnjmphonojcfkpbbh" # Open Multiple URLs
+    ] (_: { installation_mode = "removed"; });
 
   # Proxy CA paths, owned by modules/proxies.nix. Firefox silently skips an
   # entry whose file does not exist, so listing both before either proxy has
@@ -92,7 +105,9 @@ let
         # Dropped for brave-proxy/chromium-proxy + PAC (modules/proxies.nix);
         # "blocked" also uninstalls it from profiles that already have it.
         "foxyproxy@eric.h.jung"     = { installation_mode = "blocked"; };
-        "wappalyzer@crunchlabz.com" = { installation_mode = "normal_installed"; install_url = amo "wappalyzer"; };
+        # Unused; "blocked" uninstalls it. To restore, swap the two lines.
+        # "wappalyzer@crunchlabz.com" = { installation_mode = "normal_installed"; install_url = amo "wappalyzer"; };
+        "wappalyzer@crunchlabz.com" = { installation_mode = "blocked"; };
         "addon@darkreader.org"      = { installation_mode = "normal_installed"; install_url = amo "darkreader"; };
       };
     };
