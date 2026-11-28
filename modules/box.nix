@@ -17,6 +17,7 @@ in
     ./nvim.nix   # vim.nix is parked: kept in the repo, not built
     ./desktop.nix
     ./browsers.nix
+    ./scripts.nix   # optional __* helpers (scripts/README.md)
   ];
 
   # Read by the modules; see modules/*.nix.
@@ -105,14 +106,14 @@ in
       "f ${config.users.users.${cfg.user}.home}/.zshrc 0644 ${cfg.user} ${config.users.users.${cfg.user}.group} -"
     ];
 
-    # The rebuild aliases (config/zsh/aliases) build #$BOOTXNIX_ROLE.
+    # __nixbox (scripts/) builds #$BOOTXNIX_ROLE.
     environment.sessionVariables.BOOTXNIX_ROLE = cfg.role;
 
     time.timeZone = "UTC";
     i18n.defaultLocale = "en_US.UTF-8";
 
     # A long-lived lab container accumulates rebuild generations; collect them
-    # on a timer (the `ngc` alias stays for on-demand) and dedupe the store.
+    # on a timer (`__nixbox -g` for on-demand) and dedupe the store.
     nix.gc = {
       automatic = true;
       dates = "weekly";

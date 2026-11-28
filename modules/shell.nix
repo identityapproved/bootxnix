@@ -65,7 +65,7 @@
     # navi reads its cheats from $NAVI_PATH (colon-separated) and needs no
     # config file for that. Pointing it at the pinned pwn.navi input means the
     # cheats are there on first login with no clone and no `navi repo add`; they
-    # are read-only, and change by `nfu` + rebuild. Prepend a writable dir here
+    # are read-only, and change by `__nixbox -u` + rebuild. Prepend a writable dir here
     # if box-local cheats are ever wanted.
     NAVI_PATH = "${pwn-navi}";
   };

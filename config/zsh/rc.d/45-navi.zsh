@@ -1,7 +1,7 @@
 # navi: cheatsheet launcher, the replacement for ctfstick's menu. The cheats are
 # the pinned pwn.navi flake input, exported as $NAVI_PATH in modules/shell.nix,
 # so `navi` works on first login with nothing cloned into $HOME. They are a
-# read-only store path: edit cheats upstream, then `nfu` and rebuild.
+# read-only store path: edit cheats upstream, then `__nixbox -u` and rebuild.
 #
 # The widget (pick a cheat, fill its arguments, leave the command on the prompt
 # editable instead of running it) keeps navi's own CTRL-G, which is the key its

@@ -30,7 +30,7 @@ modules/
   box.nix              shared by every box: options (ports 45022 ssh / 45389 rdp), user, firewall, nix, shared imports
   tunneling.nix        wireguard/chisel/ligolo-ng/proxychains/socat (openvpn is in base.nix)
   base.nix             CLI base + lainland CLI stack; navi (cheats pinned as an input)
-  languages.nix        python/go/node/rust/lua runtimes
+  languages.nix        python/go/node/rust/lua runtimes; C headers + static libfuse/glibc
   tooling/web.nix      web/bug-bounty + recon, wordlists/payloads (ctf, bugbounty)
   tooling/ctf.nix      AD, exploitation, RE, pwn, RF, ~/arsenal; penelope pinned (ctf)
   tooling/osint.nix    OSINT starter set (osint)
@@ -42,6 +42,8 @@ modules/
   desktop.nix          dwm/st/slstatus (Rose Pine), xrdp session, wallpapers, dark GTK/Qt
   browsers.nix         firefox/chromium/brave/tor + zen, startpage homepage, dark + proxy CAs
   proxies.nix          ZAP/mitmproxy: CA paths, PAC + proxied browser launchers, Java/AWT env (ctf, bugbounty)
+  scripts.nix          optional: scripts/__*.sh on PATH (toggle: bootxnix.scripts.enable / exclude)
+scripts/               optional __* helpers (__wg, __nixbox, __serve, ...); see scripts/README.md
 config/                the actual dotfiles/configs shipped read-only under /etc/bootxnix
 secrets/               ssh-keys.nix, identities.nix (gitignored); commit the .examples only
 ```
@@ -76,12 +78,12 @@ proxy.
   under `$HOME`. Firefox and Zen keep their own trust store and read those two
   paths through the `Certificates` policy, so they need nothing from you beyond
   a restart. Chromium and Brave read `~/.pki/nssdb`, which only `certutil` can
-  write and no policy can reach, so run **`proxyca`** once after starting each
+  write and no policy can reach, so run **`__proxy -c`** once after starting each
   proxy for the first time. It generates the mitmproxy CA if it is missing,
   exports ZAP's (ZAP writes no CA file; the root sits inside
   `~/.ZAP/config.xml`) to `~/.local/share/bootxnix/ca/zap-root-ca.pem`, loads
   whatever exists into the NSS db, and says which ones it found. Firefox/Zen
-  read that exported file too, so they also need `proxyca` once for ZAP.
+  read that exported file too, so they also need `__proxy -c` once for ZAP.
 - **Proxied browsers.** No proxy extension (FoxyProxy imports never took, so
   it is removed everywhere). `brave-proxy` and `chromium-proxy` (also in
   dmenu) start a separate profile under `~/.local/share/bootxnix/` with the
@@ -107,8 +109,9 @@ proxy.
   whatever your file says, and starts with component updates, domain
   reliability reports and pings switched off. Background networking stays on:
   switching it off would also stop the extension installs.
-- **Shell helpers** (`config/zsh/rc.d/36-proxy.zsh`): `mitm` / `mitmw` and
-  `zapgui` start each tool on its own port instead of the shared 8080 default.
+- **Launcher** (`scripts/__proxy.sh`): `__proxy` (mitmproxy), `__proxy -w`
+  (mitmweb) and `__proxy -z` (ZAP) start each tool on its own port instead of
+  the shared 8080 default.
   Plain `mitmproxy`/`mitmweb` land on 127.0.0.1:8082 too.
 - **mitmproxy config.** `~/.mitmproxy/config.yaml` is a link to
   `/etc/bootxnix/mitmproxy/config.yaml` (`mitmConfig` in
@@ -122,6 +125,26 @@ proxy.
 
 ZAP's OAST callback binds `0.0.0.0` on a random high port on every start. The
 input-drop firewall in `modules/box.nix` is what keeps that off `eth0`.
+
+## Scripts
+
+Logic lives in `scripts/` rather than in shell aliases. `modules/scripts.nix`
+puts every `scripts/__*.sh` on PATH without the `.sh`, and shellchecks it at
+build time. zsh keeps only the short aliases and the functions that have to
+change the current shell (`target`, `yy`, `fcd`). The set is optional:
+`bootxnix.scripts.enable = false;`, an `exclude` list, or deleting the
+directory removes it (scripts/README.md).
+
+- `__wg`: WireGuard from `/etc/wireguard` as interface `wg`. `-u [FILTER]`
+  brings up a random or named config, `-r` rotates the server in place (same
+  key, so no teardown), `-d` takes it down, `-s` shows status, `-l` lists
+  configs, `-c` checks the exit.
+- `__nixbox`: rebuild (`-s` default, `-b`, `-t`, `-r`), `-u` flake update,
+  `-g` gc, `-G` generations, `-S`/`-x`/`-w`/`-f` nix lookups.
+- `__serve`, `__fixhosts`, `__arsenal`: CTF file transfer,
+  /etc/hosts and payloads.
+- `__proxy`: mitmproxy, mitmweb or ZAP on the box's ports; `-c` trusts their CAs.
+- `__appimage`: Electron AppImages with software GL.
 
 ## Editor
 
@@ -144,7 +167,7 @@ and `:LspInfo` show what is attached.
 [pwn.navi](https://github.com/identityapproved/pwn.navi) repo, pinned as a flake
 input and exported as `$NAVI_PATH` in `modules/shell.nix` - so they are present
 on first login with nothing cloned into `$HOME` and no `navi repo add`. That also
-makes them read-only: a cheat changes upstream, then `nfu` and a rebuild.
+makes them read-only: a cheat changes upstream, then `__nixbox -u` and a rebuild.
 
 `CTRL-G` pulls a cheat onto the prompt with its arguments filled in and leaves it
 editable; `cheat [query]` runs the same picker as a command. `CTRL-G` is navi's
@@ -273,8 +296,7 @@ incus storage create default btrfs source=/var/lib/incus/storage-pools/default  
 incus network create incusbr0 ipv4.address=10.77.0.1/24 ipv4.nat=true ipv6.address=none
 incus profile device add default root disk path=/ pool=default
 incus profile device add default eth0 nic network=incusbr0 name=eth0
-sudo firewall-cmd --zone=trusted --change-interface=incusbr0 --permanent
-sudo firewall-cmd --reload
+# then the firewalld zone and policies under "Host firewall" below
 # only with Docker on the host:
 printf '{\n  "ip-forward-no-drop": true\n}\n' | sudo tee /etc/docker/daemon.json
 sudo systemctl restart docker && sudo iptables -P FORWARD ACCEPT
@@ -282,23 +304,89 @@ sudo systemctl restart docker && sudo iptables -P FORWARD ACCEPT
 
 Symptoms each line prevents:
 
-- No firewalld trusted zone: the container never gets an IPv4 (DHCP and DNS to
-  dnsmasq on the bridge are dropped).
+- No `incus` zone (or bridge left in the default `public` zone): the container
+  never gets an IPv4 (DHCP and DNS to dnsmasq on the bridge are rejected).
+- No `abb-incus-out` policy: DHCP works but nothing leaves the host.
+- No `wireguard` module: wg-quick fails inside the box (an unprivileged
+  container cannot load it); openvpn only needs the `tun` device.
 - No `ip-forward-no-drop`: DNS works but nothing leaves the host, because
   Docker sets the iptables FORWARD policy to DROP. With it, inbound forwarding
   from `eth0` is still rejected by firewalld's `public` zone.
 
-ABB also adds the firewalld policy `abb-docker-isolate` (zone `docker` to zone
-`trusted`: DROP), so Docker containers - untrusted tools - cannot reach this
-box on `incusbr0` or tailnet peers. By hand:
+### Host firewall
+
+ABB's `utilities` task sets this up (same zone and policy names). The boxes
+and Docker containers both run untrusted code, so neither bridge is in
+`trusted` (which accepts everything, the host's sshd included); `trusted` holds
+only `tailscale0`. "Internet" is the default zone, `public` here (`eth0`):
+
+| from \ to | host | internet | tailnet | incus | docker |
+| --- | --- | --- | --- | --- | --- |
+| `incus` (incusbr0) | dhcp, dns | yes | no | no | no |
+| `docker` | nothing | yes | no | no | same zone |
+| other zones | - | - | - | tailnet route | no |
 
 ```sh
-sudo firewall-cmd --permanent --new-policy=abb-docker-isolate
-sudo firewall-cmd --permanent --policy=abb-docker-isolate --add-ingress-zone=docker
-sudo firewall-cmd --permanent --policy=abb-docker-isolate --add-egress-zone=trusted
-sudo firewall-cmd --permanent --policy=abb-docker-isolate --set-target=DROP
+fw() { sudo firewall-cmd --permanent "$@"; }
+fw --new-zone=incus
+fw --zone=incus --add-service=dhcp
+fw --zone=incus --add-service=dns
+fw --zone=incus --remove-forward
+fw --zone=incus --change-interface=incusbr0
+fw --new-policy=abb-incus-out
+fw --policy=abb-incus-out --add-ingress-zone=incus
+fw --policy=abb-incus-out --add-egress-zone=public
+fw --policy=abb-incus-out --set-target=ACCEPT
+sudo firewall-cmd --reload
+sudo modprobe wireguard
+echo wireguard | sudo tee /etc/modules-load.d/abb-wireguard.conf
+```
+
+`--remove-forward` drops box-to-box traffic in firewalld too (Docker loads
+br_netfilter, so bridged traffic reaches it), behind `security.port_isolation`.
+If the default zone carries sshd reject rich rules (ABB's network-access
+lockdown), copy them to `incus` as well. New connections from a box to the
+host (other than DHCP/DNS), to tailnet peers and to Docker are rejected.
+Replies to connections the host or the laptop opens (ssh/RDP over the tailnet
+route) still pass: `trusted` forwards into `incus`, and established traffic is
+always accepted.
+
+With Docker on the host: Docker is a test bench (VPN tool traffic goes through
+gluetun's network namespace), not a service host, so containers get internet
+egress only. Docker creates its `docker` zone (target `ACCEPT`) and
+`docker-forwarding` (any zone to `docker`, priority -1) and leaves both alone
+once they exist, so these changes survive Docker restarts. The two DROP
+policies run at -100, ahead of `docker-forwarding`, so published ports are
+reachable from the host only. `docker` stays out of the inbound list, so
+container-to-container traffic (tor mesh) is unaffected.
+
+```sh
+fw() { sudo firewall-cmd --permanent "$@"; }
+fw --new-policy=abb-docker-out
+fw --policy=abb-docker-out --add-ingress-zone=docker
+fw --policy=abb-docker-out --add-egress-zone=public
+fw --policy=abb-docker-out --set-target=ACCEPT
+fw --new-policy=abb-docker-isolate
+fw --policy=abb-docker-isolate --add-ingress-zone=docker
+fw --policy=abb-docker-isolate --add-egress-zone=trusted
+fw --policy=abb-docker-isolate --add-egress-zone=incus
+fw --policy=abb-docker-isolate --set-priority=-100
+fw --policy=abb-docker-isolate --set-target=DROP
+fw --new-policy=abb-docker-inbound
+for z in public trusted incus block drop; do
+  fw --policy=abb-docker-inbound --add-ingress-zone=$z
+done
+fw --policy=abb-docker-inbound --add-egress-zone=docker
+fw --policy=abb-docker-inbound --set-priority=-100
+fw --policy=abb-docker-inbound --set-target=DROP
+fw --zone=docker --set-target=default
 sudo firewall-cmd --reload
 ```
+
+ABB adds every zone except `docker` to `abb-docker-inbound`; the loop above
+lists the ones that hold interfaces or are commonly used. A container that has
+to reach a service on the host itself (`host-gateway`) needs that port added to
+the `docker` zone explicitly.
 
 VPN for CTF platforms runs inside the container (the `tun` device), never
 routed through a Docker VPN container: that would put the untrusted Docker
@@ -330,9 +418,8 @@ incus snapshot create <instance> clean
   each other; each still reaches the host and the internet. Existing boxes:
   `incus config device set <instance> eth0 security.port_isolation=true`.
 - WireGuard: an unprivileged container cannot load kernel modules, so the VPS
-  must have `wireguard` loaded (`sudo modprobe wireguard`, and list it in
-  `/etc/modules-load.d/` to survive reboots). openvpn only needs the `tun`
-  device.
+  must have `wireguard` loaded (Host firewall, above; ABB does it). openvpn
+  only needs the `tun` device.
 - The static address lets the host's `~/.ssh/config` and the tailnet route
   name the box without DHCP lookups.
 - `incus exec` uses a fixed PATH without `/run/current-system/sw/bin`, so
@@ -404,15 +491,14 @@ Incus maps container root to an unprivileged host uid, so escaping needs a
 kernel bug. The network is the wider door:
 
 - **Other boxes:** blocked by `security.port_isolation` (above).
-- **The VPS itself:** `incusbr0` is in firewalld's `trusted` zone (needed for
-  DHCP/DNS), which accepts *everything* from the bridge - the VPS's own sshd and
-  any other listener included. Tightening this means a dedicated zone for
-  `incusbr0` that allows only dhcp/dns to the host while still forwarding out;
-  not done yet.
-- **Tailnet peers (the laptop):** `tailscale0` shares that trusted zone, so
-  forwarding bridge -> tailnet is allowed by firewalld. Tailscale ACLs are the
-  control: the VPS node should not be allowed to open connections to the
-  laptop, only to accept them.
+- **The VPS itself:** `incusbr0` is in its own `incus` zone (Host firewall,
+  above), which accepts only DHCP and DNS from the bridge.
+- **Tailnet peers (the laptop):** no policy forwards `incus` to `trusted`, so
+  new connections from a box to the tailnet are rejected. Tailscale ACLs stay
+  the second layer: the VPS node should not be allowed to open connections to
+  the laptop, only to accept them.
+- **Docker networks:** blocked both ways (`abb-docker-inbound`,
+  `abb-docker-isolate`).
 
 ## Archive
 

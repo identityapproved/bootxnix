@@ -20,7 +20,7 @@
 
     # navi cheatsheets (the ctfstick replacement). Pinned as an input rather
     # than cloned at runtime by `navi repo add`: the cheats then belong to the
-    # generation, update with `nfu` + rebuild, and need no network from the
+    # generation, update with `__nixbox -u` + rebuild, and need no network from the
     # shell. Not a flake - it is a tree of .cheat files.
     pwn-navi = {
       url = "github:identityapproved/pwn.navi";

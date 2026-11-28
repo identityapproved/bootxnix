@@ -7,7 +7,7 @@
 #      Firefox and Zen keep their own trust store and read the paths below
 #      through the `Certificates` policy (modules/browsers.nix); Chromium and
 #      Brave read the per-user NSS db, which only `certutil` can write - that is
-#      the `proxyca` shell function in config/zsh/rc.d/36-proxy.zsh.
+#      `__proxy -c` (scripts/__proxy.sh).
 #   2. A way to select a proxy. No extension (FoxyProxy imports never took):
 #      `brave-proxy` / `chromium-proxy` run a separate profile routed by an
 #      editable PAC file seeded from /etc/bootxnix/proxy.pac,
@@ -144,7 +144,7 @@ in
 {
   config = {
     # ZAP (2.17) writes no CA file at all - the root lives as a PKCS12 blob in
-    # ~/.ZAP/config.xml, and `proxyca` exports it here. mitmproxy writes four
+    # ~/.ZAP/config.xml, and `__proxy -c` exports it here. mitmproxy writes four
     # encodings of its CA and .pem is the one Firefox wants.
     bootxnix.proxyCAs = [
       "${home}/.local/share/bootxnix/ca/zap-root-ca.pem"
@@ -156,7 +156,7 @@ in
     # the two attributes this nixpkgs has.
     environment.systemPackages =
       (if pkgs ? nssTools then [ pkgs.nssTools ] else pick "nss")
-      ++ [ pkgs.openssl ] # proxyca: ZAP's CA out of its PKCS12 keystore
+      ++ [ pkgs.openssl ] # __proxy -c: ZAP's CA out of its PKCS12 keystore
       ++ launchers;
 
     environment.etc."bootxnix/proxy.pac".text = pac;
@@ -178,7 +178,7 @@ in
     };
 
     # mitmproxy reads ~/.mitmproxy and ZAP ~/.ZAP; both create their own
-    # directory, but `proxyca` wants somewhere to copy exported certs to that is
+    # directory, but `__proxy -c` wants somewhere to copy exported certs to that is
     # not the tool's own confdir. Parents are listed so they belong to the user:
     # tmpfiles makes missing ones root-owned, and a root-owned ~/.local/share
     # stops xrdp-chansrv (clipboard) creating its log dir, so it never starts.

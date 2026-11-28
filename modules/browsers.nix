@@ -9,7 +9,7 @@
 #     so those are locked here.
 #   - The proxy CAs. Firefox and Zen keep a trust store of their own and ignore
 #     both the system one and the NSS db, so the ZAP/mitmproxy roots have to be
-#     listed as policy. Chromium/Brave are handled by `proxyca` instead
+#     listed as policy. Chromium/Brave are handled by `__proxy -c` instead
 #     (config/zsh/rc.d/36-proxy.zsh); there is no Linux policy for it.
 #   - DuckDuckGo, so a search from the URL bar does not go to Google.
 { config, lib, pkgs, zen-browser, ... }:
