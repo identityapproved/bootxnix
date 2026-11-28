@@ -406,9 +406,14 @@ incus config device override <instance> eth0 ipv4.address=<address> security.por
 incus config device add <instance> tun unix-char path=/dev/net/tun
 incus start <instance>
 incus file push -r ~/github/bootxnix <instance>/root/
+openssl passwd -6 > user.hash                 # prompts; the password to keep
+incus exec <instance> -- /run/current-system/sw/bin/mkdir -p -m 0700 \
+  /var/lib/bootxnix
+incus file push --mode 0600 --uid 0 --gid 0 user.hash \
+  <instance>/var/lib/bootxnix/user.hash
+rm user.hash
 incus exec <instance> --env NIX_CONFIG='experimental-features = nix-command flakes' -- \
   /run/current-system/sw/bin/nixos-rebuild switch --flake path:/root/bootxnix#<role>
-incus exec <instance> -- /run/current-system/sw/bin/passwd <user>
 incus snapshot create <instance> clean
 ```
 
@@ -428,11 +433,29 @@ incus snapshot create <instance> clean
   after it, `modules/box.nix` has enabled them on the box.
 - `path:` (not a bare git flake) is required so the gitignored
   `secrets/ssh-keys.nix` and `secrets/identities.nix` are seen at build time.
-  An unfilled `CHANGEME` entry fails the build with an assertion.
+  An unfilled `CHANGEME` entry fails the build with an assertion. The build
+  copies them into the world-readable `/nix/store`, so `secrets/` may only hold
+  values that are safe for any process on the box to read: names and public
+  keys, never private keys, tokens or password hashes.
+- Users are immutable (`users.mutableUsers = false`): `/etc/passwd` and
+  `/etc/shadow` are rebuilt on every switch, and `passwd` on the box is undone
+  by the next one. The user's password comes from
+  `/var/lib/bootxnix/user.hash` (outside the store, root-only). Push the hash
+  before the first switch, or the account is locked and sudo and xrdp refuse
+  it. To change the password, push a new hash and switch.
+- The host owns every box: root on the VPS and every member of `incus-admin`
+  can `incus exec` into any box as root and read its disk under
+  `/var/lib/incus`. Keep `incus-admin` to your own account and leave
+  `core.https_address` unset so the Incus API stays on the local socket.
 
 ### Container: update
 
+`incus file push -r` merges into what is there and never deletes, so a file
+removed from the repo would stay in the box's copy and still be built. Clear
+the copy first:
+
 ```sh
+incus exec <instance> -- /run/current-system/sw/bin/rm -rf /root/bootxnix
 incus file push -r ~/github/bootxnix <instance>/root/
 incus exec <instance> -- /run/current-system/sw/bin/nixos-rebuild switch \
   --flake path:/root/bootxnix#<role>

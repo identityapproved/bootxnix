@@ -72,7 +72,9 @@ in
     # are installed by choice; see modules/tooling/ and modules/browsers.nix.
     nixpkgs.config.allowUnfree = true;
 
-    users.mutableUsers = true;
+    # /etc/passwd and /etc/shadow are rebuilt from this config on every switch,
+    # so users or passwords added on the box do not survive it.
+    users.mutableUsers = false;
     users.users.${cfg.user} = {
       isNormalUser = true;
       inherit (cfg) uid;
@@ -80,10 +82,15 @@ in
       extraGroups = [ "wheel" ];
       shell = pkgs.zsh;
       openssh.authorizedKeys.keys = import ../secrets/ssh-keys.nix;
+      # Read at activation from outside the store: the flake (secrets/
+      # included) is copied into the world-readable /nix/store.
+      hashedPasswordFile = "/var/lib/bootxnix/user.hash";
     };
+    # The LXC image module gives root an empty password for the console;
+    # root is reached with incus exec, which never asks for one.
+    users.users.root.hashedPassword = "!";
     # Passwordless doas/sudo would let a popped RDP session escalate silently;
-    # wheel keeps the password prompt. The password is set imperatively after
-    # deploy (incus exec ... passwd), so no hash is committed.
+    # wheel keeps the password prompt.
     security.sudo.wheelNeedsPassword = true;
 
     # Inner firewall layer. eth0 faces incusbr0; the host's nftables forward
