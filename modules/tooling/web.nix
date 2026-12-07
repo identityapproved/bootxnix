@@ -5,6 +5,9 @@
 let
   pick = import ../../lib/pick.nix lib;
   home = config.users.users.${config.bootxnix.user}.home;
+  # Interpreter that can `import mitmproxy` (offline addon/flow tooling); the
+  # system python3 cannot, each package has its own isolated env.
+  mitmPy = pkgs.python3.withPackages (ps: [ ps.mitmproxy ]);
 in
 {
   environment.systemPackages =
@@ -13,6 +16,12 @@ in
       (pick pkgs "zap")
       (pick pkgs "mitmproxy")
     ]
+    # Distinct name so it never shadows plain python3.
+    ++ lib.optional (pkgs.python3Packages ? mitmproxy)
+      (pkgs.runCommand "python3-mitm" { } ''
+        mkdir -p $out/bin
+        ln -s ${mitmPy}/bin/python3 $out/bin/python3-mitm
+      '')
     # Web / Bug Bounty
     ++ builtins.concatLists [
       (pick pkgs "ffuf")
@@ -28,6 +37,7 @@ in
       (pick pkgs "arjun")
       (pick pkgs "dalfox")
       (pick pkgs "whatweb")
+      (pick pkgs "wafw00f")
       (pick pkgs "wpscan")
     ]
     # Recon / Enumeration
